@@ -66,23 +66,19 @@ def room(name, box, gamma=.5, gain=1.0, width=195):
     return pixelate(Image.open(ROOT / f'{name}.png').convert('RGB').crop(box), width, gamma, gain=gain)
 
 
-PEOPLE = {'nt': ('seo_yoonjae', 512, 290), 'nf': ('jung_harin', 580, 290), 'sj': ('park_seyeon', 590, 335), 'sp': ('kim_dohyun', 400, 265),
-          # 플레이어가 고르는 기본 캐릭터
-          'm': ('assets/generated/characters/player_man.jpg', 525, 325), 'w': ('assets/generated/characters/player_woman.jpg', 505, 325)}
+# 플레이어 캐릭터는 make_looks.py 가 만든다.
+PEOPLE = {'nt': ('seo_yoonjae', 512, 290), 'nf': ('jung_harin', 580, 290), 'sj': ('park_seyeon', 590, 335), 'sp': ('kim_dohyun', 400, 265)}
 
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
     for key, (name, cx, cy) in PEOPLE.items():
         im = cutout(name)
-        # 새 원본은 밝은 편이라 기존 인물과 어울리게 어둡고 진하게 바꾼다.
-        tone = {'gamma': .85, 'saturation': 1.25} if key in 'mw' else {}
-        half = 235 if key in 'mw' else 170
-        big = pixelate(im.crop((0, 0, 1024, 820)), 195, **tone)
+        big = pixelate(im.crop((0, 0, 1024, 820)), 195)
         near = im.crop((cx - 300, cy - 270, cx + 300, cy + 330))
         save(big, f'{key}-l')
-        save(pixelate(near, 96, **tone), f'{key}-s')
-        save(pixelate(near, 96, gain=.42, **tone), f'{key}-s-dim')
-        save(pixelate(im.crop((cx - half, cy + 150 - half * 2 + (half - 170), cx + half, cy + 150 + (half - 170))), 24, dither=5, **tone), f'{key}-i')
+        save(pixelate(near, 96), f'{key}-s')
+        save(pixelate(near, 96, gain=.42), f'{key}-s-dim')
+        save(pixelate(im.crop((cx - 170, cy - 190, cx + 170, cy + 150)), 24, dither=5), f'{key}-i')
         if key == 'nt':
             save(shadow(big), 'x-l')
             save(shadow(pixelate(near, 96)), 'x-s')

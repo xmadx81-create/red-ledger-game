@@ -1,14 +1,15 @@
 import { settle, clampKarma, winnerOf } from './rules.js';
 import { matchId } from './link.js';
 import { STAIRS, PER_STAIR, PASS } from './stairs.js';
+import { PLAIN } from './wear.js';
 
 const KEY = 'oneul-hanpan-v1';
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(7)), (b) => (b % 36).toString(36)).join('');
 
-// ids: 다른 기기의 기록과 합치기 전에 쓰던 참가자 번호. at: 내 정보와 계단을 마지막으로 바꾼 때
+// me.o: 옷차림 (wear.js). ids: 다른 기기의 기록과 합치기 전에 쓰던 참가자 번호. at: 내 정보와 계단을 마지막으로 바꾼 때
 export const fresh = () => ({
   ids: [],
-  me: { u: newId(), n: '', c: '', m: '', karma: 0, last: '', coins: 0, streak: 0, lastDay: -1, at: 0 },
+  me: { u: newId(), n: '', c: '', o: PLAIN, m: '', karma: 0, last: '', coins: 0, streak: 0, lastDay: -1, at: 0 },
   // top: 오른 계단 수, now: 풀고 있는 계단, last: 방금 끝낸 계단의 결과
   climb: { top: 0, now: null, last: null, at: 0 },
   plays: {}, drafts: {}, guesses: {}, matches: {}, claims: {},
@@ -17,7 +18,7 @@ export const fresh = () => ({
 export function load(storage) {
   try {
     const saved = JSON.parse(storage.getItem(KEY));
-    if (saved?.me?.u) return { ...fresh(), ...saved };
+    if (saved?.me?.u) return { ...fresh(), ...saved, me: { ...fresh().me, ...saved.me } };
   } catch { /* 저장값이 없거나 손상됨: 새로 시작 */ }
   return fresh();
 }
@@ -100,7 +101,7 @@ export function merge(server, local) {
 
   const profile = b.me.at > a.me.at || !a.me.n ? b.me : a.me;
   const days = b.me.lastDay > a.me.lastDay || (b.me.lastDay === a.me.lastDay && b.me.streak > a.me.streak) ? b.me : a.me;
-  const me = { ...a.me, n: profile.n, c: profile.c || a.me.c || b.me.c, m: profile.m, at: profile.at, streak: days.streak, lastDay: days.lastDay, ...purse(a, b, matches) };
+  const me = { ...a.me, n: profile.n, c: profile.c || a.me.c || b.me.c, o: profile.o, m: profile.m, at: profile.at, streak: days.streak, lastDay: days.lastDay, ...purse(a, b, matches) };
   const ids = [...new Set([...a.ids, ...b.ids, b.me.u])].filter((u) => u !== me.u);
   return { ids, me, climb, plays, drafts, matches, guesses: { ...a.guesses, ...b.guesses }, claims: { ...a.claims, ...b.claims } };
 }

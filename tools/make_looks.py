@@ -1,6 +1,9 @@
 """꾸미기 부위(머리, 옷, 쓰는 것, 지니는 것)를 오려 같은 자리에 맞추고 도트 그림으로 바꾼다.
 
-사용: pip install pillow numpy scipy opencv-python-headless && python tools/make_looks.py 결과폴더
+사용: pip install pillow numpy scipy opencv-python-headless
+  python tools/make_looks.py            게임에 넣을 부위 그림을 game/img/wear 에 저장한다
+  python tools/make_looks.py 결과폴더   조합을 눈으로 확인할 표를 저장한다
+마지막에 나오는 자리 값은 game/art.js 의 AT 에 적는다.
 머리 모양 그림은 얼굴·머리·목을 통째로 쓰고, 옷은 깃이 목 앞을 덮게 겹친다. 얼굴을 옮겨 붙이거나 턱선에서 자르지 않는다.
 겹치는 순서: 활 > 옷 그림의 목(skin) > 머리 그림의 목(neck) > 옷(body) > 얼굴과 머리카락(head) > 안경, 모자, 물건
 parts/masks 는 사람 영역 표시(0 배경, 40 머리카락, 80 몸 피부, 120 얼굴, 160 옷, 200 장신구)이다.
@@ -11,7 +14,7 @@ import cv2
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
-from make_pixel_art import pixelate
+from make_pixel_art import pixelate, RGB
 
 ROOT = Path(__file__).resolve().parent.parent
 PARTS = ROOT / 'assets/generated/parts'
@@ -205,6 +208,16 @@ def dress(p, at, who, hair, body, color='navy', hat=None, item=None):
     return over(*layers)
 
 
+def save(a, path):
+    """색을 바꾸지 않고 색 번호로 저장한다. 0번은 투명."""
+    index = np.zeros(a.shape[:2], 'uint8')
+    for i, c in enumerate(RGB):
+        index[(a[..., :3] == c).all(-1) & (a[..., 3] > 0)] = i + 1
+    im = Image.fromarray(index, 'P')
+    im.putpalette([0, 0, 0] + RGB.astype(int).ravel().tolist())
+    im.save(path, optimize=True, transparency=0)
+
+
 def sheet(looks, path, cols=6):
     h, w = looks[0].shape[:2]
     out = Image.new('RGB', (cols * (w + 5), -(-len(looks) // cols) * (h + 5)), '#1f2631')
@@ -215,7 +228,8 @@ def sheet(looks, path, cols=6):
 
 
 if __name__ == '__main__':
-    to = Path(sys.argv[1])
+    game = len(sys.argv) < 2
+    to = ROOT / 'game/img/wear' if game else Path(sys.argv[1])
     to.mkdir(parents=True, exist_ok=True)
     parts, at = {}, {}
     for who in HAIR:
@@ -227,10 +241,11 @@ if __name__ == '__main__':
         for name, p in BODY[who].items():
             parts[f'{who}-skin-{name}'], parts[f'{who}-body-{name}'] = map(dots, body(*p))
     parts |= {f'hat-{n}': dots(a) for n, a in hats().items()} | {f'item-{n}': dots(a) for n, a in items().items()}
-    for name, a in parts.items():
-        Image.fromarray(a).save(to / f'{name}.png', optimize=True)
     print(at)
-    for who in HAIR:
+    if game:
+        for name, a in parts.items():
+            save(a, to / f'{name}.png')
+    for who in [] if game else HAIR:
         d = lambda *a, **k: dress(parts, at, who, *a, **k)
         hair, wear = list(HAIR[who]), list(BODY[who])
         sheet([d(h, b) for h in hair for b in wear], to / f'sheet-{who}.png', 5)  # 머리 x 옷 전부
