@@ -103,6 +103,9 @@ export function sync(getState, adopt, fresh = false) {
   return job;
 }
 
+/** 전체 랭킹. 로그인하지 않아도 볼 수 있고, 로그인했으면 내 줄에 me가 붙는다. */
+export const board = async () => call('/rest/v1/rpc/leaderboard', { method: 'POST', token: loggedIn() ? await token() : undefined, body: {} });
+
 export async function logout() {
   await queue;
   try { await call('/auth/v1/logout?scope=local', { method: 'POST', token: await token() }); } catch { /* 서버에 닿지 않아도 이 기기에서는 로그아웃한다 */ }

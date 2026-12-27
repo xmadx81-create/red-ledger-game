@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { SETS, DAYS, setFor } from '../game/content.js';
 import { score, settle, winnerOf, withKarma, clampKarma, VERDICTS, POT, talkTopic } from '../game/rules.js';
 import { encode, decode, matchId } from '../game/link.js';
-import { load, recordMatch, finishPlay, roleIn, answerStair, merge } from '../game/store.js';
+import { load, recordMatch, finishPlay, roleIn, answerStair, mustReview, recordOf, totals, merge } from '../game/store.js';
 import { STAIRS, PER_STAIR, PASS } from '../game/stairs.js';
 import { PARTS, UNLOCKS, optionsOf, isOpen, cleanWear, readWear, nameOf } from '../game/wear.js';
 
@@ -245,6 +245,33 @@ test('계단: 일곱 개를 맞혀야 오르고, 못 오르면 같은 계단에 
   assert.deepEqual([state.climb.top, state.climb.last.right, state.climb.last.passed], [0, 6, false]);
   climb(PASS);
   assert.deepEqual([state.climb.top, state.climb.last.right, state.climb.now], [1, 7, null]);
+});
+
+test('계단 기록: 첫 점수로 누적 점수를 세고, 오답 체크를 마쳐야 다시 도전한다', () => {
+  const state = load(memory());
+  const climb = (right) => {
+    state.climb.now = { n: state.climb.top + 1, a: [] };
+    for (const [i, q] of STAIRS[state.climb.top].quiz.entries()) answerStair(state, i < right ? q.answer : (q.answer + 1) % 4);
+  };
+  climb(6);
+  assert.ok(mustReview(state));
+  assert.deepEqual(state.climb.last.left, [6, 7, 8, 9]);
+  state.climb.last.left = [];
+  assert.ok(!mustReview(state));
+  climb(10); climb(7);
+  assert.ok(!mustReview(state));
+  const { first, best, worst, once, tries } = recordOf(state, 1);
+  assert.deepEqual([first, best, worst, once, tries.length], [60, 100, 60, false, 2]);
+  assert.equal(recordOf(state, 3), null);
+  assert.deepEqual(totals(state), { score: 130, once: 1, tries: 3 });
+  // 도전 기록이 생기기 전에 오른 계단은 70점으로 센다
+  state.climb.top = 4;
+  assert.deepEqual(totals(state), { score: 270, once: 1, tries: 3 });
+  const other = load(memory()); other.log = [[1, 3, 5]]; other.climb.top = 1;
+  const m = merge(state, other);
+  assert.equal(m.log.length, 4);
+  assert.equal(recordOf(m, 1).first, 30);
+  assert.deepEqual(merge(m, other).log, m.log);
 });
 
 test('합치기: 두 기기의 기록이 모두 남고, 같은 대결의 돈은 한 번만 센다', () => {

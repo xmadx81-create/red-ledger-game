@@ -6,12 +6,14 @@ import { PLAIN, cleanWear } from './wear.js';
 const KEY = 'oneul-hanpan-v1';
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(7)), (b) => (b % 36).toString(36)).join('');
 
+// me.rank: 전체 랭킹에 참가하면 1. log: 계단 도전 기록 [계단, 맞힌 수, 시각]
 // me.o: 옷차림 (wear.js). ids: 다른 기기의 기록과 합치기 전에 쓰던 참가자 번호. at: 내 정보와 계단을 마지막으로 바꾼 때
 export const fresh = () => ({
   ids: [],
-  me: { u: newId(), n: '', c: '', o: PLAIN, m: '', karma: 0, last: '', coins: 0, streak: 0, lastDay: -1, at: 0 },
-  // top: 오른 계단 수, now: 풀고 있는 계단, last: 방금 끝낸 계단의 결과
+  me: { u: newId(), n: '', c: '', o: PLAIN, m: '', karma: 0, last: '', coins: 0, streak: 0, lastDay: -1, rank: 0, at: 0 },
+  // top: 오른 계단 수, now: 풀고 있는 계단, last: 방금 끝낸 계단의 결과 (a: 고른 답, left: 아직 오답 체크를 하지 않은 문제)
   climb: { top: 0, now: null, last: null, at: 0 },
+  log: [],
   plays: {}, drafts: {}, guesses: {}, matches: {}, claims: {},
 });
 
@@ -30,11 +32,44 @@ export function answerStair(state, pick) {
   a.push(pick);
   climb.at = Date.now();
   if (a.length < PER_STAIR) return;
-  const right = STAIRS[n - 1].quiz.filter((q, i) => q.answer === a[i]).length;
+  const left = STAIRS[n - 1].quiz.flatMap((q, i) => (q.answer === a[i] ? [] : [i]));
+  const right = PER_STAIR - left.length;
   const passed = right >= PASS;
   if (passed) climb.top = Math.max(climb.top, n);
-  climb.last = { n, right, passed };
+  climb.last = { n, right, passed, a, left };
   climb.now = null;
+  state.log.push([n, right, climb.at]);
+}
+
+/** 못 오른 계단은 오답 체크를 마쳐야 다시 도전할 수 있다. */
+export const mustReview = ({ climb }) => Boolean(!climb.now && climb.last?.left?.length && !climb.last.passed && climb.last.n === climb.top + 1);
+
+/** 계단 하나의 도전 기록. 도전한 적이 없으면 null */
+export function recordOf(state, n) {
+  const tries = state.log.filter((x) => x[0] === n).sort((x, y) => x[2] - y[2]).map(([, right, at]) => ({ score: right * 10, at }));
+  if (!tries.length) return null;
+  const scores = tries.map((t) => t.score);
+  return { tries, first: scores[0], best: Math.max(...scores), worst: Math.min(...scores), once: scores[0] >= PASS * 10 };
+}
+
+/**
+ * 누적 점수: 통과한 계단마다 첫 도전 점수를 더한다. 답을 알고 다시 풀어 얻은 점수는 넣지 않는다.
+ * 도전 기록을 남기기 전에 통과한 계단은 70점으로 센다. 서버(supabase/setup.sql의 rank_me)도 같은 방법으로 센다.
+ */
+export function totals(state) {
+  const sum = { score: 0, once: 0, tries: 0 };
+  const first = new Map();
+  for (const [n, right, at] of state.log) {
+    if (n > state.climb.top) continue;
+    sum.tries += 1;
+    if (!(first.get(n)?.at <= at)) first.set(n, { right, at });
+  }
+  for (let n = 1; n <= state.climb.top; n++) {
+    const right = first.get(n)?.right;
+    sum.score += (right ?? PASS) * 10;
+    if (right >= PASS) sum.once += 1;
+  }
+  return sum;
 }
 
 /** @returns 저장 성공 여부 (사생활 보호 모드 등에서는 실패할 수 있다) */
@@ -101,9 +136,10 @@ export function merge(server, local) {
 
   const profile = b.me.at > a.me.at || !a.me.n ? b.me : a.me;
   const days = b.me.lastDay > a.me.lastDay || (b.me.lastDay === a.me.lastDay && b.me.streak > a.me.streak) ? b.me : a.me;
-  const me = { ...a.me, n: profile.n, c: profile.c || a.me.c || b.me.c, o: cleanWear(profile.o), m: profile.m, at: profile.at, streak: days.streak, lastDay: days.lastDay, ...purse(a, b, matches) };
+  const me = { ...a.me, n: profile.n, c: profile.c || a.me.c || b.me.c, o: cleanWear(profile.o), m: profile.m, rank: profile.rank, at: profile.at, streak: days.streak, lastDay: days.lastDay, ...purse(a, b, matches) };
+  const log = [...new Map([...a.log, ...b.log].map((x) => [x.join(), x])).values()].sort((x, y) => x[2] - y[2]);
   const ids = [...new Set([...a.ids, ...b.ids, b.me.u])].filter((u) => u !== me.u);
-  return { ids, me, climb, plays, drafts, matches, guesses: { ...a.guesses, ...b.guesses }, claims: { ...a.claims, ...b.claims } };
+  return { ids, me, climb, log, plays, drafts, matches, guesses: { ...a.guesses, ...b.guesses }, claims: { ...a.claims, ...b.claims } };
 }
 
 /** 돈과 업. 한쪽 기록이 다른 쪽을 모두 담고 있으면 그대로 쓰고, 갈라졌으면 대결을 차례로 다시 계산한다. */
