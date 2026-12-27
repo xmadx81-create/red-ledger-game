@@ -1,6 +1,6 @@
 // 인터넷이 끊겨도 게임이 열리게 한다. 늘 새 파일을 먼저 받고, 못 받을 때만 보관한 파일을 쓴다.
 // game/에 파일을 더하거나 빼면 FILES도 고친다. (npm test가 확인한다)
-const CACHE = 'hanpan-2';
+const CACHE = 'hanpan-3';
 const FILES = [
   './', 'manifest.webmanifest',
   'game/app.js',
@@ -26,6 +26,15 @@ const FILES = [
   'game/img/nt-l.png',
   'game/img/nt-s-dim.png',
   'game/img/nt-s.png',
+  'game/img/place/baekdu.png',
+  'game/img/place/cheomseongdae.png',
+  'game/img/place/dolmen.png',
+  'game/img/place/fortress.png',
+  'game/img/place/library.png',
+  'game/img/place/market.png',
+  'game/img/place/port.png',
+  'game/img/place/tram.png',
+  'game/img/place/turtleship.png',
   'game/img/sj-i.png',
   'game/img/sj-l.png',
   'game/img/sj-s-dim.png',

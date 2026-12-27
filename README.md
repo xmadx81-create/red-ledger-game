@@ -18,6 +18,7 @@ npm test    # 규칙·링크·기록 테스트
 |---|---|
 | `game/history.js` | 30일 한국사 퀴즈 90개 (퀴즈를 바꿀 때 수정, 출처는 `docs/역사퀴즈_검수표.md`) |
 | `game/stairs.js` | 천 계단 문제 (현재 1~30계단). 새 시대는 맨 뒤에 추가, 출처는 `docs/계단퀴즈_검수표.md` |
+| `game/img/place/` | 꾸미기 배경. 원본은 `assets/generated/places/`, 변환은 `tools/make_places.py` |
 | `game/wear.js`, `game/img/wear/` | 캐릭터 꾸미기: 선택지, 열리는 계단, 글 알아듣기와 부위 그림. 원본은 `assets/generated/parts/`, 변환은 `tools/make_looks.py` |
 | `manifest.webmanifest`, `sw.js`, `game/install.js`, `tools/make_icon.cjs` | 홈 화면에 추가(앱 설치), 인터넷 없이 열기, 앱 아이콘. 배포할 때 `index.html`, `game/`과 함께 복사한다 |
 | `game/cloud.js`, `game/config.js`, `supabase/setup.sql` | SNS 로그인과 기록 저장. 설정 순서는 `docs/로그인_설정_안내.md`, 설정 전에는 버튼이 나오지 않는다 |

@@ -9,7 +9,7 @@ import { STAIRS, PER_STAIR, PASS } from '../game/stairs.js';
 import { PARTS, UNLOCKS, optionsOf, isOpen, cleanWear, readWear, nameOf } from '../game/wear.js';
 
 const right = SETS[0].quiz.map((x) => x.answer);
-const player = (u, over = {}) => ({ u, n: '가나', c: '', o: [0, 0, 0, 0, 0], m: 'INFP', k: 0, l: '', a: right, t: [10, 10, 10], p: 2, ...over });
+const player = (u, over = {}) => ({ u, n: '가나', c: '', o: [0, 0, 0, 0, 0, 0], m: 'INFP', k: 0, l: '', a: right, t: [10, 10, 10], p: 2, ...over });
 const match = (over = {}) => ({
   v: 1, c: 'chall001', d: 0, A: player('aaaaaa'), w: [0, 1, 2],
   B: player('bbbbbb', { p: 0 }), g: [0, 1, 1], h: 'ENFP', z: '', o: '', ...over,
@@ -113,13 +113,14 @@ test('업: 독차지는 처음에만 이득이고, 계속하면 나눔보다 적
   assert.ok(run('take', 30) < run('share', 30));
 });
 
+const BEFORE_PLACE = 'AnuptjZxkjSrQIW4O5yD4llNGEkVzCTPPk';
 const BEFORE_WEAR = '4uWgF1Ix4wNcfiTGZRsl2cBVT7ECiim';
 const oldLink = (m) => `p=${Buffer.from(JSON.stringify(m)).toString('base64url')}`;
 
 test('링크: 한글을 포함해 그대로 복원된다', () => {
   for (const m of [
     match({ z: 'give', o: '떡볶이 사 줘 🙏 "내기" #1' }),
-    match({ A: player('zzzzzzzzzzzzzzzz', { c: 'w', o: [3, 4, 2, 5, 5], n: '🙂가Aé나다라마바사', k: -10, l: 'take', a: [-1, 3, 0], t: [0, 20, 7], m: '' }), z: '' }),
+    match({ A: player('zzzzzzzzzzzzzzzz', { c: 'w', o: [3, 4, 2, 5, 5, 9], n: '🙂가Aé나다라마바사', k: -10, l: 'take', a: [-1, 3, 0], t: [0, 20, 7], m: '' }), z: '' }),
     { v: 1, c: '000000', d: 20815, A: player('0a0a0a'), w: [3, 0, 3] },
   ]) assert.deepEqual(decode(encode(m)), m);
 });
@@ -136,9 +137,12 @@ test('링크: 캐릭터가 없던 때 보낸 짧은 링크도 열린다', () => 
 
 test('링크: 옷차림이 없던 때 보낸 링크도 열리고, 이상한 옷차림은 기본으로 바꾼다', () => {
   const m = decode(BEFORE_WEAR);
-  assert.deepEqual([m.A.n, m.A.c, m.A.o], ['지우', 'w', [0, 0, 0, 0, 0]]);
-  assert.deepEqual(cleanWear([1, 99, -1, 1.5, '1']), [1, 0, 0, 0, 0]);
-  assert.deepEqual(cleanWear('갓'), [0, 0, 0, 0, 0]);
+  assert.deepEqual([m.A.n, m.A.c, m.A.o], ['지우', 'w', [0, 0, 0, 0, 0, 0]]);
+  const dressed = decode(BEFORE_PLACE);
+  assert.deepEqual([dressed.A.n, dressed.A.o, dressed.w], ['지우', [1, 3, 1, 4, 5, 0], [0, 1, 2]]);
+  assert.deepEqual(load({ getItem: () => JSON.stringify({ me: { u: 'aaaaaa', o: [1, 1, 1, 1, 1] } }) }).me.o, [1, 1, 1, 1, 1, 0]);
+  assert.deepEqual(cleanWear([1, 99, -1, 1.5, '1']), [1, 0, 0, 0, 0, 0]);
+  assert.deepEqual(cleanWear('갓'), [0, 0, 0, 0, 0, 0]);
 });
 
 test('꾸미기: 처음부터 있는 것을 빼고 모두 한 번씩, 30계단 안에 열린다', () => {
@@ -159,6 +163,7 @@ test('꾸미기: 글에서 옷을 알아듣는다', () => {
   assert.equal(wear('모자 벗고 안경 낀 탐정'), '코트 없음 안경');
   assert.equal(wear('갓 없이 관복'), '관복 없음');
   assert.equal(wear('활발한 사람'), '');
+  assert.equal(wear('첨성대 앞에서 안경 쓴 장군', 'w'), '갑옷 투구 안경 첨성대');
   assert.deepEqual(readWear('왕관 쓰고 망토를 두른 장군', 'm').unknown, ['왕관', '망토']);
   for (const p of PARTS) for (const c of ['m', 'w']) optionsOf(p.at, c).forEach((x, i) => x.words.forEach((word) => assert.equal(readWear(word, c).wear[p.at], i, `${c} ${word}`)));
 });

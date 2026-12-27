@@ -1,7 +1,7 @@
 import { settle, clampKarma, winnerOf } from './rules.js';
 import { matchId } from './link.js';
 import { STAIRS, PER_STAIR, PASS } from './stairs.js';
-import { PLAIN } from './wear.js';
+import { PLAIN, cleanWear } from './wear.js';
 
 const KEY = 'oneul-hanpan-v1';
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(7)), (b) => (b % 36).toString(36)).join('');
@@ -18,7 +18,7 @@ export const fresh = () => ({
 export function load(storage) {
   try {
     const saved = JSON.parse(storage.getItem(KEY));
-    if (saved?.me?.u) return { ...fresh(), ...saved, me: { ...fresh().me, ...saved.me } };
+    if (saved?.me?.u) return { ...fresh(), ...saved, me: { ...fresh().me, ...saved.me, o: cleanWear(saved.me.o) } };
   } catch { /* 저장값이 없거나 손상됨: 새로 시작 */ }
   return fresh();
 }
@@ -101,7 +101,7 @@ export function merge(server, local) {
 
   const profile = b.me.at > a.me.at || !a.me.n ? b.me : a.me;
   const days = b.me.lastDay > a.me.lastDay || (b.me.lastDay === a.me.lastDay && b.me.streak > a.me.streak) ? b.me : a.me;
-  const me = { ...a.me, n: profile.n, c: profile.c || a.me.c || b.me.c, o: profile.o, m: profile.m, at: profile.at, streak: days.streak, lastDay: days.lastDay, ...purse(a, b, matches) };
+  const me = { ...a.me, n: profile.n, c: profile.c || a.me.c || b.me.c, o: cleanWear(profile.o), m: profile.m, at: profile.at, streak: days.streak, lastDay: days.lastDay, ...purse(a, b, matches) };
   const ids = [...new Set([...a.ids, ...b.ids, b.me.u])].filter((u) => u !== me.u);
   return { ids, me, climb, plays, drafts, matches, guesses: { ...a.guesses, ...b.guesses }, claims: { ...a.claims, ...b.claims } };
 }

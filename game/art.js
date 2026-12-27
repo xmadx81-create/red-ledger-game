@@ -1,5 +1,5 @@
 // 도트 그림. 인물과 배경은 tools/make_pixel_art.py, 플레이어 캐릭터의 부위는 tools/make_looks.py로 만든다.
-import { cleanWear } from './wear.js';
+import { cleanWear, placeOf } from './wear.js';
 
 // 부위 그림의 파일 이름. 순서는 wear.js의 번호와 같다.
 const HAIR = { m: ['short', 'sangtu', 'long', 'curly'], w: ['braid', 'jjok', 'bob', 'long'] };
@@ -100,6 +100,9 @@ export function person({ c, m, o } = {}, size, dim = false) {
   const who = !m ? 'x' : m[1] === 'N' ? (m[2] === 'T' ? 'nt' : 'nf') : m[3] === 'J' ? 'sj' : 'sp';
   return `<img class="px ${size}" src="game/img/${who}-${size}${dim ? '-dim' : ''}.png" alt="">`;
 }
+
+/** 고른 배경 (o: 옷차림) */
+export const scene = (o, dim = false) => `<img class="place${dim ? ' dim' : ''}" src="game/img/${placeOf(o).file}.png" alt="">`;
 
 export const coin = `<svg viewBox="0 0 24 6" shape-rendering="crispEdges" aria-hidden="true"><path fill="#08090d" d="M0 0h24v6H0z"/><path fill="#e59a3c" d="M1 1h22v3H1z"/><path fill="#d8d0b8" d="M3 1h7v1H3z"/><path fill="#99614a" d="M1 3h22v2H1zM17 1h6v2h-6z"/><path fill="#5a3029" d="M20 3h3v2h-3z"/></svg>`;
 

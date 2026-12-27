@@ -1,5 +1,5 @@
-// 캐릭터 꾸미기: 선택지, 열리는 계단, 글에서 옷을 알아듣는 규칙.
-// 옷차림은 [머리, 옷, 색, 모자, 물건] 번호 다섯 개로 적는다. 0은 처음부터 있는 것이다.
+// 캐릭터 꾸미기: 선택지, 열리는 계단, 글에서 옷과 배경을 알아듣는 규칙.
+// 옷차림은 [머리, 옷, 색, 모자, 물건, 배경] 번호 여섯 개로 적는다. 0은 처음부터 있는 것이다.
 // 번호는 도전장 링크와 저장된 기록에 들어가므로 순서를 바꾸지 말고 뒤에만 더한다.
 
 /** words: 알아듣는 말. 띄어쓰기는 있어도 없어도 된다. */
@@ -51,17 +51,31 @@ export const PARTS = [
     { name: '등불', words: ['등불', '청사초롱', '초롱'] },
     { name: '활', words: ['활', '화살', '활과 화살'] },
   ] },
+  // file: game/img 안의 그림, rain: 첫 화면에 비가 내리는 곳
+  { name: '배경', at: 5, all: [
+    { name: '궁궐', words: ['궁궐', '궁', '대궐'], file: 'home', rain: true },
+    { name: '고인돌', words: ['고인돌'], file: 'place/dolmen' },
+    { name: '첨성대', words: ['첨성대', '경주'], file: 'place/cheomseongdae' },
+    { name: '벽란도', words: ['벽란도', '항구', '나루'], file: 'place/port', rain: true },
+    { name: '서고', words: ['서고', '서재', '책방'], file: 'place/library' },
+    { name: '거북선', words: ['거북선', '바다'], file: 'place/turtleship' },
+    { name: '수원 화성', words: ['수원 화성', '화성', '성곽', '성문'], file: 'place/fortress' },
+    { name: '장터', words: ['장터', '시장', '저잣거리'], file: 'place/market', rain: true },
+    { name: '전차 거리', words: ['전차 거리', '전차'], file: 'place/tram', rain: true },
+    { name: '백두산', words: ['백두산', '백두산 천지', '천지'], file: 'place/baekdu' },
+  ] },
 ];
-export const PLAIN = [0, 0, 0, 0, 0];
-const [HAIR, CLOTH, COLOR, HAT, ITEM] = [0, 1, 2, 3, 4];
+export const PLAIN = [0, 0, 0, 0, 0, 0];
+const [HAIR, CLOTH, COLOR, HAT, ITEM, PLACE] = [0, 1, 2, 3, 4, 5];
 /** 남녀에 따른 선택지. c가 없으면 m으로 센다. */
 export const optionsOf = (part, c) => PARTS[part].all ?? PARTS[part][c || 'm'];
 
-/** 계단마다 하나씩 열리는 옷: [계단, 부위, 번호] */
+/** 계단마다 하나씩 열리는 옷과 배경: [계단, 부위, 번호] */
 export const UNLOCKS = [
   [1, ITEM, 1], [2, COLOR, 1], [3, HAIR, 1], [4, HAT, 1], [5, CLOTH, 1], [6, ITEM, 2], [7, COLOR, 2],
-  [8, HAT, 2], [9, HAIR, 2], [10, ITEM, 3], [11, COLOR, 3], [12, CLOTH, 2], [14, ITEM, 4], [16, COLOR, 4],
-  [18, HAT, 3], [20, HAIR, 3], [22, ITEM, 5], [24, HAT, 4], [26, CLOTH, 3], [28, CLOTH, 4], [30, HAT, 5],
+  [8, HAT, 2], [9, HAIR, 2], [10, ITEM, 3], [11, COLOR, 3], [12, CLOTH, 2], [13, PLACE, 1], [14, ITEM, 4], [15, PLACE, 2], [16, COLOR, 4],
+  [17, PLACE, 3], [18, HAT, 3], [19, PLACE, 4], [20, HAIR, 3], [21, PLACE, 5], [22, ITEM, 5], [23, PLACE, 6], [24, HAT, 4],
+  [25, PLACE, 7], [26, CLOTH, 3], [27, PLACE, 8], [28, CLOTH, 4], [29, PLACE, 9], [30, HAT, 5],
 ];
 /** 이 옷이 열리는 계단. 처음부터 있는 것은 0 */
 export const stairOf = (part, i) => UNLOCKS.find(([, p, k]) => p === part && k === i)?.[0] ?? 0;
@@ -70,6 +84,8 @@ export const isOpen = (top, part, i) => stairOf(part, i) <= top;
 export const openedAt = (stair) => UNLOCKS.find(([s]) => s === stair);
 export const nextUnlock = (top) => UNLOCKS.find(([s]) => s > top);
 export const nameOf = (part, i, c) => optionsOf(part, c)[i].name;
+
+export const placeOf = (o) => PARTS[PLACE].all[cleanWear(o)[PLACE]];
 
 /** 믿을 수 없는 값을 옷차림으로 바꾼다. 모르는 번호는 기본으로 둔다. */
 export const cleanWear = (o) => PLAIN.map((_, part) => (Array.isArray(o) && Number.isInteger(o[part]) && optionsOf(part, 'm')[o[part]] ? o[part] : 0));
@@ -86,7 +102,7 @@ const ROLES = [
   { words: ['탐정'], wear: { [CLOTH]: 0, [HAT]: 3 } },
   { words: ['궁수'], wear: { [ITEM]: 5 } },
 ];
-const END = '(?:을|를|이|가|은|는|에|에는|의|과|와|도|랑|이랑|하고|만|로|으로|처럼|같은|같이|쓴|쓰고|입은|입고|든|들고|낀|끼고|한|찬|차고|인)*';
+const END = '(?:에서|앞에서|앞에|앞|위에서|위에|배경|을|를|이|가|은|는|에|에는|의|과|와|도|랑|이랑|하고|만|로|으로|처럼|같은|같이|쓴|쓰고|입은|입고|든|들고|낀|끼고|한|찬|차고|인)*';
 const STOP = '(?=$|[\\s,.!?~])';
 const spaced = (word) => word.replace(/ /g, '\\s*');
 const NO = '(?:\\s*(?:없|벗|빼|말고|안\\s|치우|지우))';

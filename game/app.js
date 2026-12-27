@@ -5,8 +5,8 @@ import { load, save, fresh, newId, finishPlay, isMe, roleIn, recordMatch, answer
 import { PROVIDERS, providers, loggedIn, login, finishLogin, sync, logout, deleteAccount } from './cloud.js';
 import { STAIRS, GOAL, PER_STAIR, PASS } from './stairs.js';
 import { isApp, install, howTo } from './install.js';
-import { person, paint, coin, spot, rain } from './art.js';
-import { PARTS, optionsOf, stairOf, isOpen, openedAt, nextUnlock, nameOf, josa, readWear } from './wear.js';
+import { person, paint, scene, coin, spot, rain } from './art.js';
+import { PARTS, optionsOf, stairOf, isOpen, openedAt, nextUnlock, nameOf, placeOf, josa, readWear } from './wear.js';
 
 const app = document.getElementById('app');
 let state = load(localStorage);
@@ -101,7 +101,7 @@ function choose(next) {
 }
 
 function profile(next) {
-  show(`<div class="portrait">${person(state.me, 'l')}</div><h1>당신은 누구입니까</h1>
+  show(`<div class="portrait">${scene(state.me.o)}${person(state.me, 'l')}</div><h1>당신은 누구입니까</h1>
     <div class="duo"><button data-act="wear">꾸미기</button><button data-act="look">남녀 바꾸기</button></div>
     <form>
       <label class="field">별명<input name="n" maxlength="${NAME_MAX}" required autocomplete="off" value="${h(state.me.n)}" placeholder="친구가 알아볼 이름"></label>
@@ -131,6 +131,7 @@ const withProfile = (next) => withLook(() => (state.me.n ? next() : profile(next
 /* ---------- 꾸미기 ---------- */
 /** 옷 하나를 입어 본 작은 그림. 모자와 물건에 가리지 않게, 고르는 부위만 보여 준다. */
 function sample(part, i, dim) {
+  if (part === 5) return scene([0, 0, 0, 0, 0, i], dim);
   const o = state.me.o.map((v, p) => (p === part ? i : p > 2 ? 0 : v));
   return person({ ...state.me, o }, ['i', 'body', 'body', 'i', 'wide'][part], dim);
 }
@@ -145,9 +146,9 @@ function wardrobe(next, at = 0, note = '', text = '') {
   };
   const upcoming = nextUnlock(climb.top);
   const scroll = scrollY;
-  show(`<div class="mirror">${person(me, 'full')}<h1>캐릭터 꾸미기</h1></div>
-    <form class="say"><label class="sr" for="say">입고 싶은 옷을 글로 적기</label><input id="say" name="say" maxlength="60" autocomplete="off" enterkeyhint="done" value="${h(text)}" placeholder="예: 갓 쓰고 붉은 도포"><button class="second">입기</button></form>
-    <p class="note" role="status">${note || (upcoming ? `${upcoming[0]}계단에 오르면 ${h(josa(nameOf(upcoming[1], upcoming[2], me.c), '이', '가'))} 열려요.` : '모든 옷을 열었어요.')}</p>
+  show(`<div class="mirror">${scene(me.o)}${person(me, 'full')}<h1>캐릭터 꾸미기</h1></div>
+    <form class="say"><label class="sr" for="say">입고 싶은 옷과 배경을 글로 적기</label><input id="say" name="say" maxlength="60" autocomplete="off" enterkeyhint="done" value="${h(text)}" placeholder="예: 궁궐 앞, 붉은 도포"><button class="second">입기</button></form>
+    <p class="note" role="status">${note || (upcoming ? `${upcoming[0]}계단에 오르면 ${h(josa(nameOf(upcoming[1], upcoming[2], me.c), '이', '가'))} 열려요.` : '모두 열었어요.')}</p>
     <div class="tabs">${PARTS.map((p, i) => `<button data-act="tab" data-v="${i}" aria-pressed="${i === at}">${p.name}</button>`).join('')}</div>
     <div class="closet">${optionsOf(at, me.c).map((x, i) => {
       const open = isOpen(climb.top, at, i);
@@ -163,18 +164,20 @@ function wardrobe(next, at = 0, note = '', text = '') {
     },
     submit(data) {
       const said = cleanText(data.get('say'), 60);
-      if (!said) return toast('입고 싶은 옷을 적어 주세요.');
+      if (!said) return toast('옷이나 배경을 적어 주세요.');
       const { wear, unknown } = readWear(said, me.c);
       const all = Object.entries(wear).map(([part, i]) => [Number(part), i]);
       const open = all.filter(([part, i]) => isOpen(climb.top, part, i));
       const shut = all.filter(([part, i]) => !isOpen(climb.top, part, i));
       put(Object.fromEntries(open));
-      const worn = open.filter(([part, i]) => i || part < 3).map(([part, i]) => nameOf(part, i, me.c));
+      const place = open.find(([part]) => part === 5);
+      const worn = open.filter(([part, i]) => part !== 5 && (i || part < 3)).map(([part, i]) => nameOf(part, i, me.c));
       const lines = [
-        worn.length ? `${worn.join(', ')} 차림이에요.` : open.length ? '벗었어요.' : '',
+        worn.length ? `${worn.join(', ')} 차림이에요.` : open.some(([part]) => part !== 5) ? '벗었어요.' : '',
+        place ? `배경은 ${nameOf(5, place[1], me.c)}.` : '',
         ...shut.map(([part, i]) => `${josa(nameOf(part, i, me.c), '은', '는')} ${stairOf(part, i)}계단에 오르면 열려요.`),
         unknown.length ? `${josa(unknown.join(', '), '은', '는')} 아직 없어요.` : '',
-        all.length || unknown.length ? '' : '아는 옷을 찾지 못했어요. 아래에서 골라 보세요.',
+        all.length || unknown.length ? '' : '아는 옷이나 배경을 찾지 못했어요. 아래에서 골라 보세요.',
       ];
       return again((open[0] ?? shut[0] ?? [at])[0], h(lines.filter(Boolean).join(' ')), said);
     },
@@ -198,16 +201,16 @@ function home() {
     : `<p class="paper">지금 열린 ${STAIRS.length}계단을 모두 올랐어요. 다음 계단은 준비하고 있어요.</p>`}
     <button class="second" data-act="start">${duel}</button><p class="sub center">${play ? `오늘 점수 ${score(day, play)}점` : setFor(day).era ? `오늘의 역사: ${setFor(day).era}` : '질문 셋, 수수께끼 하나'}</p>`;
   const recent = Object.entries(state.matches).sort((x, y) => y[1].at - x[1].at).slice(0, 10);
-  show(`<div class="hero"><canvas width="195" height="270" aria-hidden="true"></canvas><h1>오늘<br>한 판</h1><p class="motto">역사를 잊은 민족에게<br>미래는 없다</p></div>
+  show(`<div class="hero">${scene(me.o)}<canvas width="195" height="270" aria-hidden="true"></canvas><h1>오늘<br>한 판</h1><p class="motto">역사를 잊은 민족에게<br>미래는 없다</p></div>
     ${me.n ? `<button class="me" data-act="profile" aria-label="${h(me.n)}, 내 정보 수정">${person(me, 'i')}<span>${h(me.n)}</span><span>${me.coins}냥</span><span>${me.streak}일째</span></button>${karmaBar(me.karma)}` : ''}
     ${cta}
     ${providers.length ? `<p class="center"><button class="text" data-act="account">${loggedIn() ? '기록 저장 중 · 계정 관리' : '로그인하고 기록 저장하기'}</button></p>` : ''}
-    ${me.c ? `<button class="dress" data-act="wear">${person(me, 'i')}<span>캐릭터 꾸미기</span><small>${nextUnlock(climb.top) ? `다음 옷 ${nextUnlock(climb.top)[0]}계단` : '모두 열림'}</small></button>` : ''}
+    ${me.c ? `<button class="dress" data-act="wear">${person(me, 'i')}<span>캐릭터 꾸미기</span><small>${nextUnlock(climb.top) ? `다음 ${nextUnlock(climb.top)[1] === 5 ? '배경' : '옷'} ${nextUnlock(climb.top)[0]}계단` : '모두 열림'}</small></button>` : ''}
     <div class="duo">${isApp() ? '' : '<button data-act="install">홈 화면에 추가하기</button>'}<button data-act="invite">공유하기</button></div>
     <p class="sub center"><a href="game/privacy.html">개인정보 처리방침</a> · <a href="game/terms.html">이용약관</a></p>
     <details><summary>천 계단 규칙</summary>
       <p>계단마다 ${PER_STAIR}문제예요. <b>${PASS}문제 이상 맞히면 한 계단 올라요.</b> 시간제한은 없고, 못 오르면 몇 번이든 다시 풀 수 있어요.</p>
-      <p>계단을 오르면 캐릭터가 입을 옷이 하나씩 열려요.</p>
+      <p>계단을 오르면 캐릭터의 옷과 배경이 하나씩 열려요.</p>
       <p>정답은 알려 주지 않아요. 맞힌 수와 틀린 수만 나와요. 궁금하면 직접 찾아보고 다시 도전하세요.</p>
     </details>
     <details><summary>친구 대결 규칙</summary>
@@ -230,7 +233,7 @@ function home() {
     profile() { profile(home); },
     open(mid) { go(`#${encode(state.matches[mid].match)}`); },
   }, 'home');
-  timer = rain(app.querySelector('canvas'));
+  if (placeOf(me.o).rain) timer = rain(app.querySelector('.hero canvas'));
   if (postponed && loggedIn()) { postponed = false; backUp(true); }
 }
 
@@ -319,7 +322,7 @@ function stairResult() {
     <div class="steps" role="img" aria-label="${GOAL}계단 중 ${climb.top}계단">${Array.from({ length: 10 }, (_, k) => `<i class="${from + k + 1 <= at ? 'on' : ''}" style="height:${20 + k * 14}px">${from + k + 1 === at ? person(state.me, 'i') : ''}</i>`).join('')}</div>
     <div class="paper tally"><strong>${right * 10}점</strong><p>정답 ${right}개 <span>오답 ${PER_STAIR - right}개</span></p></div>
     <p class="center">${passed ? `${GOAL}계단까지 ${GOAL - climb.top}계단 남았어요.` : `${PASS}개를 맞히면 올라가요. 찾아보고 다시 도전하세요.`}</p>
-    ${gift ? `<button class="dress gift" data-act="try">${sample(gift[1], gift[2])}<span>새로 열린 옷<br><b>${nameOf(gift[1], gift[2], state.me.c)}</b></span><small>입어 보기</small></button>` : ''}
+    ${gift ? `<button class="dress gift" data-act="try">${sample(gift[1], gift[2])}<span>새로 열린 ${gift[1] === 5 ? '배경' : '옷'}<br><b>${nameOf(gift[1], gift[2], state.me.c)}</b></span><small>${gift[1] === 5 ? '바꿔 보기' : '입어 보기'}</small></button>` : ''}
     ${more ? `<button class="main" data-act="go">${passed ? `${climb.top + 1}계단 오르기` : '다시 도전하기'}</button>` : `<p class="paper">지금 열린 ${STAIRS.length}계단을 모두 올랐어요. 다음 계단은 준비하고 있어요.</p>`}
     ${lookUp(STAIRS[n - 1].quiz)}${back}`, {
     go: stair,
@@ -432,7 +435,7 @@ function threeQuestions(day, key, lead, who, done) {
   const picked = (state.guesses[key] ??= []);
   if (picked.length >= 3) return done(picked);
   const item = setFor(day).mind[picked.length];
-  show(`<div class="play">${track(4, `속마음 ${picked.length + 1}`)}<div class="who">${person(who, 'l')}</div><div class="talk"><p>${h(lead)}</p><h1>${h(item.text)}</h1></div>${optionButtons(item.options)}</div>`, {
+  show(`<div class="play">${track(4, `속마음 ${picked.length + 1}`)}<div class="who">${scene(who.o)}${person(who, 'l')}</div><div class="talk"><p>${h(lead)}</p><h1>${h(item.text)}</h1></div>${optionButtons(item.options)}</div>`, {
     pick(v) { picked.push(Number(v)); persist(); threeQuestions(day, key, lead, who, done); },
   }, 'archive');
 }
@@ -464,7 +467,7 @@ function guess(ch) {
   const key = ch.c;
   threeQuestions(ch.d, key, `${ch.A.n}님은 뭐라고 답했을까요?`, { c: ch.A.c, o: ch.A.o }, (picked) => {
     if (!ch.A.m) return finish('');
-    show(`${track(4, '마지막')}<div class="portrait">${person({ c: ch.A.c, o: ch.A.o }, 'l')}</div><h1>${h(ch.A.n)}님의 MBTI는?</h1><p class="sub">줄마다 어울리는 쪽을 고르세요. 점수에는 영향이 없어요.</p>
+    show(`${track(4, '마지막')}<div class="portrait">${scene(ch.A.o)}${person({ c: ch.A.c, o: ch.A.o }, 'l')}</div><h1>${h(ch.A.n)}님의 MBTI는?</h1><p class="sub">줄마다 어울리는 쪽을 고르세요. 점수에는 영향이 없어요.</p>
       <form>${axisFields()}<button class="main">결과 보기</button></form>`, {
       submit(data) { const m = readAxes(data); if (!m) return toast('네 줄을 모두 골라 주세요.'); finish(m); },
     }, 'archive');
@@ -488,7 +491,7 @@ function invited(ch) {
       share() { share(`${ch.A.n}의 도전장! 나를 이기고 내 마음도 맞혀 봐.`, ch); }, home: goHome });
   }
   const done = state.plays[ch.d];
-  return show(`<div class="portrait">${person({ c: ch.A.c, o: ch.A.o }, 'l')}</div><div class="paper letter"><h1>${h(ch.A.n)}의 도전장</h1>
+  return show(`<div class="portrait">${scene(ch.A.o)}${person({ c: ch.A.c, o: ch.A.o }, 'l')}</div><div class="paper letter"><h1>${h(ch.A.n)}의 도전장</h1>
     <dl><div><dt>상대의 업</dt><dd>${signed(ch.A.k)}</dd></div><div><dt>지난 판결</dt><dd>${ch.A.l ? VERDICTS[ch.A.l].name : '없음'}</dd></div><div><dt>걸린 돈</dt><dd>${POT}냥</dd></div></dl><em aria-hidden="true">봉인</em></div>
     <p>이긴 사람이 엽전 100냥을 어떻게 나눌지 정해요.${done ? ' 이 문제는 이미 풀었으니 그 점수로 겨루고, 마음 맞히기만 하면 돼요.' : ''}</p>
     <button class="main" data-act="accept">도전 받기</button>${back}`, {
@@ -518,7 +521,7 @@ function result(incoming) {
   const share10 = (who, v = VERDICTS[match.z]) => (win === 'tie' ? 5 : (who === win ? v.win : v.lose) / 10);
 
   show(`<h1 class="center">${title}</h1>
-    <div class="versus">${['A', 'B'].map((who) => `<div class="${who === win ? 'win' : ''}"><i>${person(match[who], 's', who !== win && win !== 'tie')}</i><b>${score(match.d, match[who])}</b><span>${h(name(who))}</span><small>${match[who].m || 'MBTI 비공개'}</small></div>`).join('')}</div>
+    <div class="versus">${['A', 'B'].map((who) => `<div class="${who === win ? 'win' : ''}"><i>${scene(match[who].o, who !== win && win !== 'tie')}${person(match[who], 's', who !== win && win !== 'tie')}</i><b>${score(match.d, match[who])}</b><span>${h(name(who))}</span><small>${match[who].m || 'MBTI 비공개'}</small></div>`).join('')}</div>
     <div class="stage" aria-hidden="true">${Array.from({ length: 10 }, () => `<i>${coin}</i>`).join('')}</div>
     ${role ? '' : claim()}
     ${settled ? settledView() : deciding ? chooser() : waiting()}
