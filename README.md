@@ -31,3 +31,9 @@ npm test    # 규칙·링크·기록 테스트
 - 서버가 없어 결과와 결정을 링크로 직접 주고받아야 합니다.
 - 기록은 브라우저마다 따로 저장됩니다.
 - 링크는 암호화되지 않아 내용을 보거나 고칠 수 있습니다. 상금이 걸린 대결에는 쓰지 마세요.
+
+## 공개 주소
+
+- 게임: https://mg13xmadx.github.io/ (저장소 `MG13XMADX/mg13xmadx.github.io`)
+- 배포할 때 `index.html`과 `game/`을 위 저장소의 `main`에 그대로 복사한다.
+- 이전 주소 https://xmadx81-create.github.io/red-ledger-game/ 는 새 주소로 자동 이동한다.
