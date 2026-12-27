@@ -1,19 +1,41 @@
 import { setFor } from './content.js';
 import { VERDICTS, CHARACTERS, AXES, POT, QUIZ_SECONDS, PUZZLE_SECONDS, score, winnerOf, settle, withKarma, talkTopic, countSame, isMbti } from './rules.js';
 import { encode, decode, matchId, cleanText, NAME_MAX, NOTE_MAX } from './link.js';
-import { load, save, newId, finishPlay, roleIn, recordMatch, answerStair } from './store.js';
+import { load, save, fresh, newId, finishPlay, isMe, roleIn, recordMatch, answerStair } from './store.js';
+import { PROVIDERS, providers, loggedIn, login, finishLogin, sync, logout, deleteAccount } from './cloud.js';
 import { STAIRS, GOAL, PER_STAIR, PASS } from './stairs.js';
 import { person, coin, spot, rain } from './art.js';
 
 const app = document.getElementById('app');
-const state = load(localStorage);
+let state = load(localStorage);
 let timer = 0;
 let actions = {};
 
 const h = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const today = () => { const d = new Date(); return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000); };
 const signed = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
-const persist = () => { if (!save(localStorage, state)) toast('이 브라우저에는 기록을 저장할 수 없어요. 창을 닫으면 사라져요.'); };
+const persist = () => {
+  if (!save(localStorage, state)) toast('이 브라우저에는 기록을 저장할 수 없어요. 창을 닫으면 사라져요.');
+  clearTimeout(persist.t);
+  persist.t = setTimeout(backUp, 1500);
+};
+/** 합친 기록을 반영한다. 문제를 푸는 중이면 화면이 쓰던 값과 어긋나므로 미루고, 첫 화면에 돌아왔을 때 다시 합친다. */
+let postponed = false;
+function adopt(merged) {
+  const atHome = app.querySelector('.hero');
+  postponed = !atHome && !app.querySelector('.account');
+  if (postponed) return false;
+  state = merged;
+  save(localStorage, state);
+  if (atHome) home();
+  return true;
+}
+/** 로그인했으면 서버에도 저장한다. 실패해도 이 브라우저의 기록은 남아 있고 다음에 다시 올린다. */
+async function backUp(fresh = false) {
+  clearTimeout(persist.t);
+  try { await sync(() => state, adopt, fresh === true); return true; } catch { if (!loggedIn()) toast('로그인이 풀렸어요. 다시 로그인해 주세요.'); return false; }
+}
+addEventListener('visibilitychange', () => { if (document.hidden && loggedIn()) backUp(); });
 
 function toast(text) {
   const el = document.getElementById('toast');
@@ -71,7 +93,7 @@ const readAxes = (data) => { const m = [0, 1, 2, 3].map((i) => data.get(`x${i}`)
 function choose(next) {
   show(`<h1 class="center">누구로 오를까요</h1><div class="looks">${Object.entries(CHARACTERS).map(([c, name]) => `<button data-act="look" data-v="${c}" aria-label="${name}자 캐릭터"${state.me.c === c ? ' aria-pressed="true"' : ''}>${person({ c }, 'l')}</button>`).join('')}</div>
     <p class="sub center">나중에 내 정보에서 바꿀 수 있어요</p>`, {
-    look(c) { state.me.c = c; persist(); next(); },
+    look(c) { Object.assign(state.me, { c, at: Date.now() }); persist(); next(); },
   }, 'gate');
 }
 
@@ -94,7 +116,7 @@ function profile(next) {
     const n = cleanText(data.get('n'), NAME_MAX);
     if (!n) return toast('별명을 적어 주세요.');
     if (needMbti && !m) return toast('네 줄을 모두 고르거나 비공개를 눌러 주세요.');
-    Object.assign(state.me, { n, m });
+    Object.assign(state.me, { n, m, at: Date.now() });
     persist();
     next();
   }
@@ -120,6 +142,7 @@ function home() {
   show(`<div class="hero"><canvas width="195" height="270" aria-hidden="true"></canvas><h1>오늘<br>한 판</h1><p class="motto">역사를 잊은 민족에게<br>미래는 없다</p></div>
     ${me.n ? `<button class="me" data-act="profile" aria-label="${h(me.n)}, 내 정보 수정">${person(me, 'i')}<span>${h(me.n)}</span><span>${me.coins}냥</span><span>${me.streak}일째</span></button>${karmaBar(me.karma)}` : ''}
     ${cta}
+    ${providers.length ? `<p class="center"><button class="text" data-act="account">${loggedIn() ? '기록 저장 중 · 계정 관리' : '로그인하고 기록 저장하기'}</button></p>` : ''}
     <details><summary>천 계단 규칙</summary>
       <p>계단마다 ${PER_STAIR}문제예요. <b>${PASS}문제 이상 맞히면 한 계단 올라요.</b> 시간제한은 없고, 못 오르면 몇 번이든 다시 풀 수 있어요.</p>
       <p>정답은 알려 주지 않아요. 맞힌 수와 틀린 수만 나와요. 궁금하면 직접 찾아보고 다시 도전하세요.</p>
@@ -135,12 +158,60 @@ function home() {
       const status = w !== 'tie' && !e.match.z ? (w === e.role ? '판결할 차례' : '판결 대기') : `+${settle(e.match)[e.role].coins}냥`;
       return `<li><button data-act="open" data-v="${mid}">${person(foe, 'i')}<span>${h(foe.n)}</span><span>${w === 'tie' ? '무승부' : w === e.role ? '승' : '패'}</span><span>${status}</span></button></li>`;
     }).join('')}</ul></section>` : ''}`, {
+    account,
     climb() { withLook(stair); },
     start() { withProfile(() => run(day, null)); },
     profile() { profile(home); },
     open(mid) { go(`#${encode(state.matches[mid].match)}`); },
   }, 'home');
   timer = rain(app.querySelector('canvas'));
+  if (postponed && loggedIn()) { postponed = false; backUp(true); }
+}
+
+/* ---------- 로그인 ---------- */
+function account() {
+  if (loggedIn()) {
+    return show(`<h1 class="account">내 기록</h1><p>${state.climb.top}계단까지 오른 기록이 내 계정에 저장돼요. 다른 기기에서 로그인해도 이어서 오를 수 있어요.</p>
+      <button class="main" data-act="save">지금 저장하기</button>
+      <button class="second" data-act="out">로그아웃</button>
+      <p class="sub">로그아웃하면 저장을 마친 뒤 이 기기의 기록을 비워요. 다시 로그인하면 돌아와요.</p>
+      <p><a href="game/privacy.html">개인정보 처리방침</a></p>
+      <button class="text" data-act="remove">계정과 기록 모두 지우기</button><br>${back}`, {
+      async save() { toast(await backUp() ? '저장했어요.' : '저장하지 못했어요. 인터넷 연결을 확인해 주세요.'); },
+      async out() {
+        if (!(await backUp())) return toast('기록을 저장하지 못해서 로그아웃하지 않았어요. 잠시 뒤 다시 해 주세요.');
+        await logout();
+        clearHere('로그아웃했어요.');
+      },
+      async remove() {
+        if (!confirm('계정과 저장된 기록을 모두 지울까요? 되돌릴 수 없어요.')) return;
+        try { await deleteAccount(); clearHere('모두 지웠어요.'); } catch { toast('지우지 못했어요. 잠시 뒤 다시 해 주세요.'); }
+      },
+      home: goHome,
+    });
+  }
+  // 구글은 카카오톡 같은 앱 안의 브라우저에서 로그인을 막는다.
+  const inApp = /KAKAOTALK|Instagram|FBAN|FBAV|Line\/|NAVER\(inapp/i.test(navigator.userAgent);
+  const usable = providers.filter((p) => p !== 'google' || !inApp);
+  return show(`<h1>기록 저장하기</h1><p>로그인하면 오른 계단과 대결 기록을 잃지 않고, 다른 기기에서도 이어서 할 수 있어요.</p>
+    <section class="paper"><h2>저장하는 정보</h2><p>로그인 계정의 번호, 이메일, 이름, 사진 주소와 게임 기록(별명, 캐릭터, MBTI, 답, 점수, 대결한 친구의 별명과 답)이에요. 기록 저장에만 쓰고, 언제든 직접 지울 수 있어요.</p>
+      <p><a href="game/privacy.html">개인정보 처리방침</a></p></section>
+    <label class="agree"><input type="checkbox" name="agree"><span>만 14세 이상이고, 위 정보를 저장하는 데 동의해요</span></label>
+    ${usable.map((p) => `<button class="main ${p}" data-act="login" data-v="${p}">${PROVIDERS[p]}로 로그인</button>`).join('')}
+    ${usable.length < providers.length ? `<p class="sub">구글 로그인은 앱 안에서 열린 화면에서는 할 수 없어요. 메뉴에서 '다른 브라우저로 열기'를 눌러 주세요.</p>` : ''}${back}`, {
+    login(p) {
+      if (!app.querySelector('[name=agree]').checked) return toast('만 14세 이상인지 확인하고 동의해 주세요.');
+      login(p);
+    },
+    home: goHome,
+  });
+}
+function clearHere(message) {
+  clearTimeout(persist.t);
+  state = fresh();
+  save(localStorage, state);
+  goHome();
+  toast(message);
 }
 
 /* ---------- 천 계단 ---------- */
@@ -330,7 +401,7 @@ function guess(ch) {
 function invited(ch) {
   const mine = state.matches[`${ch.c}-${state.me.u}`];
   if (mine) return result(mine.match);
-  if (ch.A.u === state.me.u) {
+  if (isMe(state, ch.A.u)) {
     return show(`<div class="paper letter"><h1>도전장</h1><p>내가 보낸 점수</p><strong>${score(ch.d, ch.A)}</strong><em aria-hidden="true">봉인</em></div><p>친구가 이 링크를 열면 대결이 시작돼요.</p><button class="main" data-act="share">다시 보내기</button>${back}`, {
       share() { share(`${ch.A.n}의 도전장! 나를 이기고 내 마음도 맞혀 봐.`, ch); }, home: goHome });
   }
@@ -455,4 +526,10 @@ function route() {
 }
 addEventListener('hashchange', route);
 addEventListener('popstate', route);
+const came = await finishLogin();
 route();
+if (came === 'fail') toast('로그인하지 못했어요. 다시 해 주세요.');
+if (loggedIn()) {
+  const saved = await backUp(true);
+  if (came === 'ok') toast(saved ? '로그인했어요. 이제 기록이 저장돼요.' : '로그인했지만 기록을 저장하지 못했어요. 잠시 뒤 다시 해 볼게요.');
+}

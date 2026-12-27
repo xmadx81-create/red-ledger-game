@@ -5,10 +5,12 @@ import { STAIRS, PER_STAIR, PASS } from './stairs.js';
 const KEY = 'oneul-hanpan-v1';
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(7)), (b) => (b % 36).toString(36)).join('');
 
-const fresh = () => ({
-  me: { u: newId(), n: '', c: '', m: '', karma: 0, last: '', coins: 0, streak: 0, lastDay: -1 },
+// ids: 다른 기기의 기록과 합치기 전에 쓰던 참가자 번호. at: 내 정보와 계단을 마지막으로 바꾼 때
+export const fresh = () => ({
+  ids: [],
+  me: { u: newId(), n: '', c: '', m: '', karma: 0, last: '', coins: 0, streak: 0, lastDay: -1, at: 0 },
   // top: 오른 계단 수, now: 풀고 있는 계단, last: 방금 끝낸 계단의 결과
-  climb: { top: 0, now: null, last: null },
+  climb: { top: 0, now: null, last: null, at: 0 },
   plays: {}, drafts: {}, guesses: {}, matches: {}, claims: {},
 });
 
@@ -25,6 +27,7 @@ export function answerStair(state, pick) {
   const { climb } = state;
   const { n, a } = climb.now;
   a.push(pick);
+  climb.at = Date.now();
   if (a.length < PER_STAIR) return;
   const right = STAIRS[n - 1].quiz.filter((q, i) => q.answer === a[i]).length;
   const passed = right >= PASS;
@@ -54,9 +57,11 @@ export function finishPlay(state, day, play) {
   }
 }
 
+export const isMe = (state, u) => state.me.u === u || state.ids.includes(u);
+
 export function roleIn(state, match) {
-  if (match.A.u === state.me.u) return 'A';
-  if (match.B.u === state.me.u) return 'B';
+  if (isMe(state, match.A.u)) return 'A';
+  if (isMe(state, match.B.u)) return 'B';
   return state.claims[matchId(match)] ?? null;
 }
 
@@ -78,4 +83,40 @@ export function recordMatch(state, incoming, role, now = Date.now()) {
   }
   state.matches[mid] = entry;
   return entry;
+}
+
+/** 두 기기의 기록을 합친다. 어느 쪽에서 한 일도 사라지지 않고, 같은 대결의 돈은 한 번만 센다. */
+export function merge(server, local) {
+  const [a, b] = [server, local].map((s) => ({ ...fresh(), ...s, me: { ...fresh().me, ...s.me }, climb: { ...fresh().climb, ...s.climb } }));
+  const matches = { ...b.matches };
+  for (const [mid, e] of Object.entries(a.matches)) if (!matches[mid] || e.paid || !matches[mid].paid) matches[mid] = e;
+  const plays = { ...b.plays };
+  for (const [day, p] of Object.entries(a.plays)) if (!plays[day]?.sent || p.sent) plays[day] = p;
+  const drafts = Object.fromEntries(Object.entries({ ...a.drafts, ...b.drafts }).filter(([day]) => !plays[day]));
+
+  const newer = b.climb.at > a.climb.at ? b.climb : a.climb;
+  const top = Math.max(a.climb.top, b.climb.top);
+  const climb = { ...newer, top, now: newer.now?.n === top + 1 ? newer.now : null };
+
+  const profile = b.me.at > a.me.at || !a.me.n ? b.me : a.me;
+  const days = b.me.lastDay > a.me.lastDay || (b.me.lastDay === a.me.lastDay && b.me.streak > a.me.streak) ? b.me : a.me;
+  const me = { ...a.me, n: profile.n, c: profile.c || a.me.c || b.me.c, m: profile.m, at: profile.at, streak: days.streak, lastDay: days.lastDay, ...purse(a, b, matches) };
+  const ids = [...new Set([...a.ids, ...b.ids, b.me.u])].filter((u) => u !== me.u);
+  return { ids, me, climb, plays, drafts, matches, guesses: { ...a.guesses, ...b.guesses }, claims: { ...a.claims, ...b.claims } };
+}
+
+/** 돈과 업. 한쪽 기록이 다른 쪽을 모두 담고 있으면 그대로 쓰고, 갈라졌으면 대결을 차례로 다시 계산한다. */
+function purse(a, b, matches) {
+  const paid = (s) => Object.keys(s.matches).filter((mid) => s.matches[mid].paid);
+  const covers = (x, y) => paid(y).every((mid) => x.matches[mid]?.paid);
+  const same = covers(a, b) ? a : covers(b, a) ? b : null;
+  if (same) return { coins: same.me.coins, karma: same.me.karma, last: same.me.last };
+  const sum = { coins: 0, karma: 0, last: '' };
+  for (const { match, role } of Object.values(matches).filter((e) => e.paid).sort((x, y) => x.at - y.at)) {
+    const got = settle(match)[role];
+    sum.coins += got.coins;
+    sum.karma = clampKarma(sum.karma + got.karma);
+    if (winnerOf(match) === role) sum.last = match.z;
+  }
+  return sum;
 }

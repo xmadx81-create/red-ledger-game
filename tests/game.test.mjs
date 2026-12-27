@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { SETS, DAYS, setFor } from '../game/content.js';
 import { score, settle, winnerOf, withKarma, clampKarma, VERDICTS, POT, talkTopic } from '../game/rules.js';
 import { encode, decode, matchId } from '../game/link.js';
-import { load, recordMatch, finishPlay, roleIn, answerStair } from '../game/store.js';
+import { load, recordMatch, finishPlay, roleIn, answerStair, merge } from '../game/store.js';
 import { STAIRS, PER_STAIR, PASS } from '../game/stairs.js';
 
 const right = SETS[0].quiz.map((x) => x.answer);
@@ -208,4 +208,21 @@ test('계단: 일곱 개를 맞혀야 오르고, 못 오르면 같은 계단에 
   assert.deepEqual([state.climb.top, state.climb.last.right, state.climb.last.passed], [0, 6, false]);
   climb(PASS);
   assert.deepEqual([state.climb.top, state.climb.last.right, state.climb.now], [1, 7, null]);
+});
+
+test('합치기: 두 기기의 기록이 모두 남고, 같은 대결의 돈은 한 번만 센다', () => {
+  const device = (u) => { const s = load(memory()); s.me.u = u; return s; };
+  const a = device('aaaaaa'); const b = device('cccccc');
+  const won = match({ z: 'share' });
+  recordMatch(a, won, 'A', 1); recordMatch(b, won, 'A', 1);
+  recordMatch(b, match({ c: 'other001', A: player('cccccc'), z: 'take' }), 'A', 2);
+  Object.assign(a.me, { n: '지우', c: 'w', at: 5 }); Object.assign(b.me, { n: '서준', c: 'm', at: 9 });
+  Object.assign(a.climb, { top: 7, at: 9 }); Object.assign(b.climb, { top: 3, now: { n: 4, a: [1] }, at: 10 });
+  finishPlay(a, 1, { a: right, t: [1, 1, 1], p: 0 }); finishPlay(b, 2, { a: right, t: [1, 1, 1], p: 0 });
+  const m = merge(a, b);
+  assert.deepEqual([m.me.u, m.me.n, m.me.c, m.me.coins, m.me.karma, m.me.last], ['aaaaaa', '서준', 'm', 150, 0, 'take']);
+  assert.deepEqual([m.climb.top, m.climb.now, Object.keys(m.plays), Object.keys(m.matches).length], [7, null, ['1', '2'], 2]);
+  assert.equal(roleIn(m, match({ A: player('cccccc') })), 'A');
+  assert.deepEqual(merge(m, b), m);
+  assert.deepEqual(merge(m, load(memory())).me, m.me);
 });
