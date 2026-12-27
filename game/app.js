@@ -100,10 +100,10 @@ function home() {
   const day = today();
   const play = state.plays[day];
   const cta = !play
-    ? `<button class="main" data-act="start">${state.drafts[day] ? '이어서 하기' : '들어가기'}</button><p class="sub center">질문 셋, 수수께끼 하나. 5분이면 끝나요</p>`
+    ? `<button class="main" data-act="start">${state.drafts[day] ? '이어서 하기' : '들어가기'}</button><p class="sub center">${setFor(day).era ? `오늘의 역사: ${setFor(day).era}` : '질문 셋, 수수께끼 하나. 5분이면 끝나요'}</p>`
     : `<button class="main" data-act="start">친구에게 도전장 보내기</button><p class="sub center">오늘 점수 ${score(day, play)}점</p>`;
   const recent = Object.entries(state.matches).sort((x, y) => y[1].at - x[1].at).slice(0, 10);
-  show(`<div class="hero"><canvas width="195" height="270" aria-hidden="true"></canvas><h1>오늘<br>한 판</h1></div>
+  show(`<div class="hero"><canvas width="195" height="270" aria-hidden="true"></canvas><h1>오늘<br>한 판</h1><p class="motto">역사를 잊은 민족에게<br>미래는 없다</p></div>
     ${me.n ? `<button class="me" data-act="profile" aria-label="${h(me.n)}, 내 정보 수정">${person(me.m, 'i')}<span>${h(me.n)}</span><span>${me.coins}냥</span><span>${me.streak}일째</span></button>${karmaBar(me.karma)}` : '<p class="tagline">이긴 자가 나눈다. 나눈 대로 돌아온다.</p>'}
     ${cta}
     <details><summary>뿌린 대로 거두는 규칙</summary>
@@ -180,7 +180,7 @@ function quiz(day, draft, next) {
     });
     reveal(good, good ? `+${100 + s * 2}점` : v < 0 ? '시간이 다 됐어요.' : '아쉬워요.', item.why, next);
   };
-  show(`<div class="play">${track(i, `질문 ${i + 1}`)}<div class="host"></div>${clock}<div class="talk"><p>관장</p><h1>${h(item.text)}</h1></div>${optionButtons(item.options)}</div>`, { pick: (v) => answer(Number(v)) }, 'host');
+  show(`<div class="play">${track(i, `질문 ${i + 1}`)}<div class="host"></div>${clock}<div class="talk"><p>${setFor(day).era ? `관장이 묻는 ${setFor(day).era}` : '관장'}</p><h1>${h(item.text)}</h1></div>${optionButtons(item.options)}</div>`, { pick: (v) => answer(Number(v)) }, 'host');
   let left = () => 0;
   left = countdown(draft, QUIZ_SECONDS, () => answer(-1));
 }

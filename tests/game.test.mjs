@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SETS, setFor } from '../game/content.js';
+import { SETS, DAYS, setFor } from '../game/content.js';
 import { score, settle, winnerOf, withKarma, clampKarma, VERDICTS, POT, talkTopic } from '../game/rules.js';
 import { encode, decode, matchId } from '../game/link.js';
 import { load, recordMatch, finishPlay, roleIn } from '../game/store.js';
@@ -15,9 +15,10 @@ const memory = () => ({ getItem: () => null, setItem() {} });
 
 test('문제: 30일치 구성이 완전하다', () => {
   assert.equal(SETS.length, 30);
-  const asked = SETS.flatMap((s) => [...s.quiz, ...s.mind].map((x) => x.text));
+  assert.equal(DAYS.length, 30);
+  const asked = DAYS.flatMap((s) => [...s.quiz, ...s.mind].map((x) => x.text));
   assert.equal(new Set(asked).size, asked.length);
-  for (const s of SETS) {
+  for (const s of [...SETS.slice(0, 7), ...DAYS]) {
     assert.equal(s.quiz.length, 3);
     assert.equal(s.mind.length, 3);
     for (const x of [...s.quiz, ...s.mind]) assert.equal(new Set(x.options).size, 4);
@@ -42,12 +43,21 @@ test('퍼즐: 논리 문제의 정답이 하나뿐이다', () => {
 test('문제: 이미 보낸 도전장의 날짜는 그대로이고, 12월 29일부터 30일 동안 겹치지 않는다', () => {
   const start = Date.UTC(2026, 11, 29) / 86400000;
   for (let d = start - 7; d < start; d++) assert.equal(setFor(d), SETS[d % 7]);
-  assert.equal(setFor(start), SETS[7]);
+  assert.equal(setFor(start), DAYS[0]);
   assert.equal(new Set(Array.from({ length: 30 }, (_, i) => setFor(start + i))).size, 30);
 });
 
+test('문제: 정답이 한 번호에 몰리지 않는다', () => {
+  const most = (xs) => Math.max(...[0, 1, 2, 3].map((n) => xs.filter((x) => x === n).length)) / xs.length;
+  assert.ok(most(DAYS.flatMap((s) => s.quiz.map((x) => x.answer))) <= 0.3);
+  for (const size of [3, 4]) {
+    const answers = DAYS.map((s) => s.puzzle).filter((p) => p.options?.length === size).map((p) => p.answer);
+    assert.ok(most(answers) <= 1 / size + 0.1, `보기 ${size}개: ${answers}`);
+  }
+});
+
 test('퍼즐: 추가한 논리 문제도 정답이 하나뿐이다', () => {
-  const find = (title) => SETS.map((s) => s.puzzle).filter((p) => p.title === title).at(-1);
+  const find = (title) => DAYS.map((s) => s.puzzle).filter((p) => p.title === title).at(-1);
   const answer = (p) => p.options[p.answer];
   const perms = (xs) => (xs.length ? xs.flatMap((x) => perms(xs.filter((y) => y !== x)).map((r) => [x, ...r])) : [[]]);
   const only = (cands, ok) => { const r = cands.filter(ok); assert.equal(r.length, 1); return r[0]; };
@@ -59,7 +69,7 @@ test('퍼즐: 추가한 논리 문제도 정답이 하나뿐이다', () => {
   const box = find('거짓 이름표');
   assert.equal(only(perms(box.options), (o) => o[0] !== '사과만' && o[1] !== '귤만' && o[2] === '사과만')[1], answer(box));
   const liar = find('한 명의 거짓말쟁이');
-  assert.equal(only(liar.options, (x) => { const says = [x !== '민서', x === '서연', x !== '서연']; return liar.options.every((n, i) => says[i] === (n !== x)); }), answer(liar));
+  assert.equal(only(liar.options, (x) => { const says = [x !== '민서', x === '서연', x !== '서연']; return ['지훈', '민서', '서연'].every((n, i) => says[i] === (n !== x)); }), answer(liar));
   const gem = find('보석이 든 상자');
   assert.equal(only(gem.options, (x) => [x !== '금', x === '금', x !== '구리'].filter(Boolean).length === 1), answer(gem));
 });
