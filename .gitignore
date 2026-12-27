@@ -23,3 +23,4 @@ pnpm-debug.log*
 
 # mcp server secrets
 mcp/**/.env
+__pycache__/
