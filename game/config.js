@@ -3,9 +3,9 @@
 export const CLOUD = {
   url: 'https://pktohvfizdfaybxswvji.supabase.co',
   key: 'sb_publishable_hD65x_UCuQ9iCLKmLn-SJw_-SfTDVj2',
-  providers: [], // 설정을 마친 것만: 'kakao', 'google'
-  operator: '', // 개인정보 처리방침에 적을 운영자 이름
-  contact: '', // 개인정보 문의를 받을 연락처
+  providers: ['google'], // 설정을 마친 것만: 'kakao', 'google'
+  operator: '백무결', // game/privacy.html에 적은 책임자와 같아야 한다
+  contact: 'xmadx81@gmail.com', // 개인정보 문의를 받을 연락처
   region: '대한민국 (서울)', // 데이터베이스가 있는 나라 (Supabase 프로젝트의 Region)
-  since: '', // 처리방침 시행일
+  since: '2026-12-27', // 처리방침 시행일
 };

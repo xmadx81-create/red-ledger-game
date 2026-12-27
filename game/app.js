@@ -143,6 +143,7 @@ function home() {
     ${me.n ? `<button class="me" data-act="profile" aria-label="${h(me.n)}, 내 정보 수정">${person(me, 'i')}<span>${h(me.n)}</span><span>${me.coins}냥</span><span>${me.streak}일째</span></button>${karmaBar(me.karma)}` : ''}
     ${cta}
     ${providers.length ? `<p class="center"><button class="text" data-act="account">${loggedIn() ? '기록 저장 중 · 계정 관리' : '로그인하고 기록 저장하기'}</button></p>` : ''}
+    <p class="sub center"><a href="game/privacy.html">개인정보 처리방침</a> · <a href="game/terms.html">이용약관</a></p>
     <details><summary>천 계단 규칙</summary>
       <p>계단마다 ${PER_STAIR}문제예요. <b>${PASS}문제 이상 맞히면 한 계단 올라요.</b> 시간제한은 없고, 못 오르면 몇 번이든 다시 풀 수 있어요.</p>
       <p>정답은 알려 주지 않아요. 맞힌 수와 틀린 수만 나와요. 궁금하면 직접 찾아보고 다시 도전하세요.</p>
