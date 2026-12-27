@@ -35,7 +35,7 @@ test('퍼즐: 논리 문제의 정답이 하나뿐이다', () => {
   assert.deepEqual(only([0, 1, 2], (k) => trues(k !== 0, k === 2, k !== 2) === 1), [SETS[6].puzzle.answer]);
   const perms = (xs) => (xs.length ? xs.flatMap((x) => perms(xs.filter((y) => y !== x)).map((r) => [x, ...r])) : [[]]);
   const before = (o, x, y) => o.indexOf(x) < o.indexOf(y);
-  const orders = perms(SETS[3].puzzle.options).filter((o) => before(o, '지우', '하늘') && before(o, '서준', '지우') && before(o, '하늘', '민서'));
+  const orders = perms(SETS[3].puzzle.options).filter((o) => before(o, '지우', '수빈') && before(o, '서준', '지우') && before(o, '수빈', '민서'));
   assert.deepEqual(orders.map((o) => o[2]), [SETS[3].puzzle.options[SETS[3].puzzle.answer]]);
 });
 
@@ -53,13 +53,13 @@ test('퍼즐: 추가한 논리 문제도 정답이 하나뿐이다', () => {
   const only = (cands, ok) => { const r = cands.filter(ok); assert.equal(r.length, 1); return r[0]; };
 
   const seats = find('나란히 앉은 네 사람');
-  assert.equal(only(perms(seats.options), (o) => o[0] === '가온' && o.indexOf('다솜') === o.indexOf('나래') + 1 && o[3] !== '라온')[3], answer(seats));
+  assert.equal(only(perms(seats.options), (o) => o[0] === '지훈' && o.indexOf('서연') === o.indexOf('민서') + 1 && o[3] !== '도윤')[3], answer(seats));
   const tall = find('키 순서');
-  assert.equal(only(perms(tall.options), (o) => { const i = (n) => o.indexOf(n); return i('민서') < i('하늘') && i('하늘') < i('지우') && i('민서') < i('서준') && i('서준') < i('하늘'); })[1], answer(tall));
+  assert.equal(only(perms(tall.options), (o) => { const i = (n) => o.indexOf(n); return i('민서') < i('수빈') && i('수빈') < i('지우') && i('민서') < i('서준') && i('서준') < i('수빈'); })[1], answer(tall));
   const box = find('거짓 이름표');
   assert.equal(only(perms(box.options), (o) => o[0] !== '사과만' && o[1] !== '귤만' && o[2] === '사과만')[1], answer(box));
   const liar = find('한 명의 거짓말쟁이');
-  assert.equal(only(liar.options, (x) => { const says = [x !== '나래', x === '다솜', x !== '다솜']; return liar.options.every((n, i) => says[i] === (n !== x)); }), answer(liar));
+  assert.equal(only(liar.options, (x) => { const says = [x !== '민서', x === '서연', x !== '서연']; return liar.options.every((n, i) => says[i] === (n !== x)); }), answer(liar));
   const gem = find('보석이 든 상자');
   assert.equal(only(gem.options, (x) => [x !== '금', x === '금', x !== '구리'].filter(Boolean).length === 1), answer(gem));
 });
