@@ -5,7 +5,7 @@ const KEY = 'oneul-hanpan-v1';
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => (b % 36).toString(36)).join('');
 
 const fresh = () => ({
-  me: { u: newId(), n: '', m: '', karma: 0, last: '', gam: 0, streak: 0, lastDay: -1 },
+  me: { u: newId(), n: '', m: '', karma: 0, last: '', coins: 0, streak: 0, lastDay: -1 },
   plays: {}, drafts: {}, guesses: {}, matches: {}, claims: {},
 });
 
@@ -45,7 +45,7 @@ export function roleIn(state, match) {
 }
 
 /**
- * 대결을 기록하고, 결정이 끝났으면 감과 업을 한 번만 반영한다.
+ * 대결을 기록하고, 결정이 끝났으면 돈과 업을 한 번만 반영한다.
  * 이미 기록된 승자의 결정은 다른 링크로 바꿀 수 없다.
  */
 export function recordMatch(state, incoming, role, now = Date.now()) {
@@ -56,7 +56,7 @@ export function recordMatch(state, incoming, role, now = Date.now()) {
   const result = settle(match);
   if (result && !entry.paid) {
     entry.paid = true;
-    state.me.gam += result[role].gam;
+    state.me.coins += result[role].coins;
     state.me.karma = clampKarma(state.me.karma + result[role].karma);
     if (winnerOf(match) === role) state.me.last = match.z;
   }

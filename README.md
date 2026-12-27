@@ -21,8 +21,8 @@ npm test    # 규칙·링크·기록 테스트
 | `game/link.js` | 도전 링크 만들기와 검사 |
 | `game/store.js` | 브라우저 저장과 보상 반영 |
 | `game/app.js`, `game/styles.css` | 화면과 디자인 |
-| `game/art.js` | 캐릭터와 배경 그림 (SVG) |
-| `game/font/` | Bagel Fat One, Jua 글꼴 (SIL OFL 1.1) |
+| `game/art.js`, `game/img/` | 도트 그림 (`tools/make_pixel_art.py`로 원본 이미지에서 생성) |
+| `game/font/` | Galmuri 글꼴 (SIL OFL 1.1) |
 
 빌드 과정이 없어 저장소 루트를 정적 웹 호스팅에 그대로 올리면 됩니다.
 

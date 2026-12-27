@@ -46,14 +46,14 @@ test('점수: 최고 720점, 오답과 시간 초과는 0점', () => {
 test('보상: 승자가 정하기 전에는 지급하지 않는다', () => {
   assert.equal(winnerOf(match()), 'A');
   assert.equal(settle(match()), null);
-  assert.deepEqual(settle(match({ z: 'take' })), { A: { gam: 100, karma: -2 }, B: { gam: 0, karma: 0 } });
+  assert.deepEqual(settle(match({ z: 'take' })), { A: { coins: 100, karma: -2 }, B: { coins: 0, karma: 0 } });
 });
 
 test('보상: 무승부는 결정 없이 반씩 나눈다', () => {
-  assert.deepEqual(settle(match({ B: player('bbbbbb') })), { A: { gam: 50, karma: 0 }, B: { gam: 50, karma: 0 } });
+  assert.deepEqual(settle(match({ B: player('bbbbbb') })), { A: { coins: 50, karma: 0 }, B: { coins: 50, karma: 0 } });
 });
 
-test('업: 배분의 합은 한 접이고, 업에 따라 받는 감이 달라진다', () => {
+test('업: 배분의 합은 100냥이고, 업에 따라 받는 돈이 달라진다', () => {
   for (const v of Object.values(VERDICTS)) assert.equal(v.win + v.lose, POT);
   assert.equal(withKarma(100, -10), 50);
   assert.equal(withKarma(50, 10), 75);
@@ -62,12 +62,12 @@ test('업: 배분의 합은 한 접이고, 업에 따라 받는 감이 달라진
 test('업: 독차지는 처음에만 이득이고, 계속하면 나눔보다 적게 받는다', () => {
   // 승패를 번갈아 하고 상대는 늘 승자 우대를 고른다고 가정
   const run = (id, rounds) => {
-    let karma = 0; let gam = 0;
+    let karma = 0; let coins = 0;
     for (let i = 0; i < rounds; i++) {
-      if (i % 2 === 0) { gam += withKarma(VERDICTS[id].win, karma); karma = clampKarma(karma + VERDICTS[id].karma); }
-      else gam += withKarma(VERDICTS.merit.lose, karma);
+      if (i % 2 === 0) { coins += withKarma(VERDICTS[id].win, karma); karma = clampKarma(karma + VERDICTS[id].karma); }
+      else coins += withKarma(VERDICTS.merit.lose, karma);
     }
-    return gam;
+    return coins;
   };
   assert.ok(run('take', 2) > run('share', 2));
   assert.ok(run('take', 30) < run('share', 30));
@@ -91,10 +91,10 @@ test('기록: 같은 링크를 여러 번 열어도 한 번만 지급한다', ()
   const s = load(memory());
   s.me.u = 'aaaaaa';
   recordMatch(s, match(), 'A');
-  assert.equal(s.me.gam, 0);
+  assert.equal(s.me.coins, 0);
   recordMatch(s, match({ z: 'share' }), 'A');
   recordMatch(s, match({ z: 'share' }), 'A');
-  assert.deepEqual([s.me.gam, s.me.karma, s.me.last], [50, 2, 'share']);
+  assert.deepEqual([s.me.coins, s.me.karma, s.me.last], [50, 2, 'share']);
 });
 
 test('기록: 내려진 결정은 다른 링크로 바뀌지 않는다', () => {
@@ -102,7 +102,7 @@ test('기록: 내려진 결정은 다른 링크로 바뀌지 않는다', () => {
   recordMatch(s, match({ z: 'take' }), 'B');
   const e = recordMatch(s, match({ z: 'give' }), 'B');
   assert.equal(e.match.z, 'take');
-  assert.equal(s.me.gam, 0);
+  assert.equal(s.me.coins, 0);
 });
 
 test('기록: 참가자 구분과 연속 참여일', () => {
