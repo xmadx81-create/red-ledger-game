@@ -41,7 +41,7 @@ app.addEventListener('submit', (e) => { e.preventDefault(); actions.submit?.(new
 
 const go = (hash) => { if (location.hash === hash || (!hash && !location.hash)) route(); else location.hash = hash; };
 const goHome = () => { history.pushState(null, '', location.pathname + location.search); route(); };
-const linkOf = (match) => `${location.origin}${location.pathname}#p=${encode(match)}`;
+const linkOf = (match) => `${location.origin}${location.pathname}#${encode(match)}`;
 
 async function share(text, match) {
   const url = linkOf(match);
@@ -119,7 +119,7 @@ function home() {
     }).join('')}</ul></section>` : ''}`, {
     start() { withProfile(() => run(day, null)); },
     profile() { profile(home); },
-    open(mid) { go(`#p=${encode(state.matches[mid].match)}`); },
+    open(mid) { go(`#${encode(state.matches[mid].match)}`); },
   }, 'home');
   timer = rain(app.querySelector('canvas'));
 }
@@ -268,7 +268,7 @@ function guess(ch) {
       delete state.guesses[key];
       recordMatch(state, match, 'B');
       persist();
-      history.replaceState(null, '', `#p=${encode(match)}`);
+      history.replaceState(null, '', `#${encode(match)}`);
       route();
     }
     return undefined;
@@ -334,7 +334,7 @@ function result(incoming) {
       const decided = { ...match, z, o: cleanText(data.get('o'), NOTE_MAX) };
       recordMatch(state, decided, role);
       persist();
-      history.replaceState(null, '', `#p=${encode(decided)}`);
+      history.replaceState(null, '', `#${encode(decided)}`);
       result(decided);
     },
     change(el) {
@@ -395,8 +395,8 @@ function result(incoming) {
 
 /* ---------- 이동 ---------- */
 function route() {
-  if (!location.hash.startsWith('#p=')) return home();
-  const match = decode(location.hash.slice(3));
+  if (location.hash.length < 2) return home();
+  const match = decode(location.hash.slice(1));
   if (!match) return show(`<div class="portrait">${person('', 'l')}</div><h1>링크를 읽을 수 없어요</h1><p>링크가 중간에 잘렸을 수 있어요. 친구에게 다시 보내 달라고 해 주세요.</p>${back}`, { home: goHome });
   return match.B ? result(match) : invited(match);
 }

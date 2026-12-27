@@ -16,7 +16,7 @@ npm test    # 규칙·링크·기록 테스트
 
 | 파일 | 역할 |
 |---|---|
-| `game/content.js` | 7일치 문제 (문제를 바꿀 때 수정) |
+| `game/content.js` | 30일치 문제 (문제를 바꿀 때 수정) |
 | `game/rules.js` | 점수, 보상 배분, 업, MBTI (수치를 바꿀 때 수정) |
 | `game/link.js` | 도전 링크 만들기와 검사 |
 | `game/store.js` | 브라우저 저장과 보상 반영 |

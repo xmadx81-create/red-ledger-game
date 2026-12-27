@@ -45,17 +45,91 @@ export function validate(raw) {
   return match;
 }
 
-export function encode(match) {
-  const bytes = new TextEncoder().encode(JSON.stringify(match));
-  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+// 짧은 링크: 모든 값을 큰 수 하나에 차례로 쌓고 영문과 숫자 62자로 적는다.
+// 항목의 순서나 크기를 바꾸면 이미 보낸 링크가 열리지 않는다. 바꿀 때는 FORMAT을 올린다.
+const FORMAT = 0;
+const DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+const CHECK = 3833n; // 62²보다 작은 소수. 잘리거나 바뀐 링크를 걸러 낸다.
+const HANGUL = 11172;
+const PLAIN = HANGUL + 95; // 한글 + 기본 영문·숫자·기호. 그 밖의 글자는 PLAIN 다음에 문자 번호를 적는다.
+const TYPES = ['', ...['E', 'I'].flatMap((a) => ['S', 'N'].flatMap((b) => ['T', 'F'].flatMap((c) => ['J', 'P'].map((d) => a + b + c + d))))];
+const RULINGS = ['', 'give', 'share', 'merit', 'take'];
+
+/** 쓰기와 읽기가 같은 순서를 쓰도록 한 곳에 적는다. io(값, 크기)는 0 이상 크기 미만의 정수 하나를 쓰거나 읽는다. */
+function layout(io, m) {
+  const num = (v, min, max) => io(v === undefined ? 0 : v - min, max - min + 1) + min;
+  const nums = (v, size, min, max) => Array.from({ length: size }, (_, i) => num(v?.[i], min, max));
+  const pick = (v, all) => all[io(Math.max(0, all.indexOf(v)), all.length)];
+  const ident = (v = '') => {
+    const size = num(v.length || undefined, 6, 16);
+    return Array.from({ length: size }, (_, i) => io(v ? parseInt(v[i], 36) : 0, 36).toString(36)).join('');
+  };
+  const text = (v = '', max) => {
+    const chars = [...v];
+    const size = io(chars.length, max + 1);
+    return Array.from({ length: size }, (_, i) => {
+      const code = chars[i]?.codePointAt(0) ?? 0;
+      const known = code >= 0xac00 && code < 0xac00 + HANGUL ? code - 0xac00 : code >= 32 && code < 127 ? HANGUL + code - 32 : PLAIN;
+      const got = io(known, PLAIN + 1);
+      return String.fromCodePoint(got < HANGUL ? 0xac00 + got : got < PLAIN ? got - HANGUL + 32 : io(code, 0x110000));
+    }).join('');
+  };
+  const who = (p = {}) => ({
+    u: ident(p.u), n: text(p.n, NAME_MAX), m: pick(p.m, TYPES), k: num(p.k, -10, 10), l: pick(p.l, RULINGS),
+    a: nums(p.a, 3, -1, 3), t: nums(p.t, 3, 0, 20), p: num(p.p, 0, 2),
+  });
+  if (io(FORMAT, 4) !== FORMAT) throw new Error('bad format');
+  const out = { v: 1, c: ident(m.c), d: num(m.d, 0, 100000), A: who(m.A), w: nums(m.w, 3, 0, 3) };
+  if (io(m.B ? 1 : 0, 2)) {
+    Object.assign(out, { B: who(m.B), g: nums(m.g, 3, 0, 3), h: pick(m.h, TYPES), z: pick(m.z, RULINGS), o: text(m.o, NOTE_MAX) });
+  }
+  return out;
 }
 
-/** 읽을 수 없는 링크면 null */
-export function decode(text) {
+export function encode(raw) {
+  const steps = [];
+  layout((v, size) => {
+    if (!Number.isInteger(v) || v < 0 || v >= size) throw new Error('bad value');
+    steps.push([v, size]);
+    return v;
+  }, validate(raw));
+  let n = steps.reduceRight((sum, [v, size]) => sum * BigInt(size) + BigInt(v), 0n);
+  n = n * CHECK + (n % CHECK);
+  let text = '';
+  for (; n > 0n; n /= 62n) text = DIGITS[Number(n % 62n)] + text;
+  return text;
+}
+
+function unpack(text) {
+  let n = 0n;
+  for (const c of text) {
+    const digit = DIGITS.indexOf(c);
+    if (digit < 0) throw new Error('bad letter');
+    n = n * 62n + BigInt(digit);
+  }
+  const check = n % CHECK;
+  n /= CHECK;
+  if (n % CHECK !== check) throw new Error('bad check');
+  const out = layout((_, size) => {
+    const v = Number(n % BigInt(size));
+    n /= BigInt(size);
+    return v;
+  }, {});
+  if (n !== 0n) throw new Error('left over');
+  return out;
+}
+
+/** 이전 형식(#p=로 시작하는 긴 링크)도 계속 연다. */
+function unpackOld(text) {
+  const bin = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
+  return JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
+}
+
+/** 주소의 # 뒤 내용을 읽는다. 읽을 수 없으면 null */
+export function decode(hash) {
   try {
-    if (text.length > 4000) return null;
-    const bin = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
-    return validate(JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)))));
+    if (hash.length > 4000) return null;
+    return validate(hash.startsWith('p=') ? unpackOld(hash.slice(2)) : unpack(hash));
   } catch {
     return null;
   }

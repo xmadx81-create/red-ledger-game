@@ -86,3 +86,10 @@ blockquote { margin: 18px 0 0; } blockquote::before { content: "“"; } blockquo
 .minds li > * { display: block; font-weight: 400; } .minds span { color: #5a3029; } .minds small { font-size: 15px; } .topic { margin-top: 18px; } .topic p { margin: 0; }
 #toast { position: fixed; z-index: 9; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); background: var(--night); color: var(--bone); box-shadow: 0 0 0 2px var(--bone); padding: 12px 16px; visibility: hidden; } #toast.show { visibility: visible; }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+@media (max-height: 720px) {
+  .who { min-height: 130px; max-height: 240px; }
+  .play .paper { padding: 10px 14px; margin: 8px 0; }
+  .play .paper li { padding: 4px 0; font: 15px/24px G14, monospace; }
+  .play .paper p { margin-bottom: 4px; }
+  .options { margin-top: 10px; }
+}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SETS } from '../game/content.js';
+import { SETS, setFor } from '../game/content.js';
 import { score, settle, winnerOf, withKarma, clampKarma, VERDICTS, POT, talkTopic } from '../game/rules.js';
 import { encode, decode, matchId } from '../game/link.js';
 import { load, recordMatch, finishPlay, roleIn } from '../game/store.js';
@@ -13,8 +13,10 @@ const match = (over = {}) => ({
 });
 const memory = () => ({ getItem: () => null, setItem() {} });
 
-test('문제: 7일치 구성이 완전하다', () => {
-  assert.equal(SETS.length, 7);
+test('문제: 30일치 구성이 완전하다', () => {
+  assert.equal(SETS.length, 30);
+  const asked = SETS.flatMap((s) => [...s.quiz, ...s.mind].map((x) => x.text));
+  assert.equal(new Set(asked).size, asked.length);
   for (const s of SETS) {
     assert.equal(s.quiz.length, 3);
     assert.equal(s.mind.length, 3);
@@ -35,6 +37,31 @@ test('퍼즐: 논리 문제의 정답이 하나뿐이다', () => {
   const before = (o, x, y) => o.indexOf(x) < o.indexOf(y);
   const orders = perms(SETS[3].puzzle.options).filter((o) => before(o, '지우', '하늘') && before(o, '서준', '지우') && before(o, '하늘', '민서'));
   assert.deepEqual(orders.map((o) => o[2]), [SETS[3].puzzle.options[SETS[3].puzzle.answer]]);
+});
+
+test('문제: 이미 보낸 도전장의 날짜는 그대로이고, 12월 29일부터 30일 동안 겹치지 않는다', () => {
+  const start = Date.UTC(2026, 11, 29) / 86400000;
+  for (let d = start - 7; d < start; d++) assert.equal(setFor(d), SETS[d % 7]);
+  assert.equal(setFor(start), SETS[7]);
+  assert.equal(new Set(Array.from({ length: 30 }, (_, i) => setFor(start + i))).size, 30);
+});
+
+test('퍼즐: 추가한 논리 문제도 정답이 하나뿐이다', () => {
+  const find = (title) => SETS.map((s) => s.puzzle).filter((p) => p.title === title).at(-1);
+  const answer = (p) => p.options[p.answer];
+  const perms = (xs) => (xs.length ? xs.flatMap((x) => perms(xs.filter((y) => y !== x)).map((r) => [x, ...r])) : [[]]);
+  const only = (cands, ok) => { const r = cands.filter(ok); assert.equal(r.length, 1); return r[0]; };
+
+  const seats = find('나란히 앉은 네 사람');
+  assert.equal(only(perms(seats.options), (o) => o[0] === '가온' && o.indexOf('다솜') === o.indexOf('나래') + 1 && o[3] !== '라온')[3], answer(seats));
+  const tall = find('키 순서');
+  assert.equal(only(perms(tall.options), (o) => { const i = (n) => o.indexOf(n); return i('민서') < i('하늘') && i('하늘') < i('지우') && i('민서') < i('서준') && i('서준') < i('하늘'); })[1], answer(tall));
+  const box = find('거짓 이름표');
+  assert.equal(only(perms(box.options), (o) => o[0] !== '사과만' && o[1] !== '귤만' && o[2] === '사과만')[1], answer(box));
+  const liar = find('한 명의 거짓말쟁이');
+  assert.equal(only(liar.options, (x) => { const says = [x !== '나래', x === '다솜', x !== '다솜']; return liar.options.every((n, i) => says[i] === (n !== x)); }), answer(liar));
+  const gem = find('보석이 든 상자');
+  assert.equal(only(gem.options, (x) => [x !== '금', x === '금', x !== '구리'].filter(Boolean).length === 1), answer(gem));
 });
 
 test('점수: 최고 720점, 오답과 시간 초과는 0점', () => {
@@ -73,18 +100,39 @@ test('업: 독차지는 처음에만 이득이고, 계속하면 나눔보다 적
   assert.ok(run('take', 30) < run('share', 30));
 });
 
+const oldLink = (m) => `p=${Buffer.from(JSON.stringify(m)).toString('base64url')}`;
+
 test('링크: 한글을 포함해 그대로 복원된다', () => {
-  const m = match({ z: 'give', o: '떡볶이 사 줘 🙏' });
-  assert.deepEqual(decode(encode(m)), m);
+  for (const m of [
+    match({ z: 'give', o: '떡볶이 사 줘 🙏 "내기" #1' }),
+    match({ A: player('zzzzzzzzzzzzzzzz', { n: '🙂가Aé나다라마바사', k: -10, l: 'take', a: [-1, 3, 0], t: [0, 20, 7], m: '' }), z: '' }),
+    { v: 1, c: '000000', d: 20815, A: player('0a0a0a'), w: [3, 0, 3] },
+  ]) assert.deepEqual(decode(encode(m)), m);
+});
+
+test('링크: 이전에 보낸 긴 링크도 열린다', () => {
+  const m = match({ z: 'share', o: '또 하자' });
+  assert.deepEqual(decode(oldLink(m)), m);
+});
+
+test('링크: 도전장은 짧고, 메신저가 끊지 않는 영문과 숫자만 쓴다', () => {
+  const code = encode({ v: 1, c: 'abcdefg', d: 20815, A: player('hijklmn', { n: '지우' }), w: [0, 1, 2] });
+  assert.match(code, /^[0-9A-Za-z]+$/);
+  assert.ok(code.length <= 32, `${code.length}자`);
+});
+
+test('링크: 잘린 링크는 열리지 않는다', () => {
+  const code = encode(match({ z: 'give', o: '고마워' }));
+  for (let i = 0; i < code.length; i++) assert.equal(decode(code.slice(0, i)), null);
 });
 
 test('링크: 잘못되거나 조작된 값은 거부하거나 버린다', () => {
   assert.equal(decode('엉터리'), null);
-  assert.equal(decode(encode(match({ d: -1 }))), null);
-  assert.equal(decode(encode(match({ A: player('aaaaaa', { t: [999, 0, 0] }) }))), null);
-  assert.equal(decode(encode(match({ B: player('aaaaaa') }))), null);
-  assert.equal(decode(encode(match({ z: 'constructor' }))).z, '');
-  assert.equal(decode(encode(match({ A: player('aaaaaa', { k: 99 }) }))).A.k, 10);
+  assert.equal(decode(oldLink(match({ d: -1 }))), null);
+  assert.equal(decode(oldLink(match({ A: player('aaaaaa', { t: [999, 0, 0] }) }))), null);
+  assert.equal(decode(oldLink(match({ B: player('aaaaaa') }))), null);
+  assert.equal(decode(oldLink(match({ z: 'constructor' }))).z, '');
+  assert.equal(decode(oldLink(match({ A: player('aaaaaa', { k: 99 }) }))).A.k, 10);
 });
 
 test('기록: 같은 링크를 여러 번 열어도 한 번만 지급한다', () => {

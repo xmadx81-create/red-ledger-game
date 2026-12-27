@@ -2,7 +2,7 @@ import { settle, clampKarma, winnerOf } from './rules.js';
 import { matchId } from './link.js';
 
 const KEY = 'oneul-hanpan-v1';
-export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => (b % 36).toString(36)).join('');
+export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(7)), (b) => (b % 36).toString(36)).join('');
 
 const fresh = () => ({
   me: { u: newId(), n: '', m: '', karma: 0, last: '', coins: 0, streak: 0, lastDay: -1 },
