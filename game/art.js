@@ -1,8 +1,8 @@
 // 도트 그림. 이미지는 tools/make_pixel_art.py로 만들고, 도트 하나를 2px로 보여 준다.
 
-/** MBTI로 인물을 정한다. 비공개면 그림자만 보인다. size: l 상반신, s 얼굴, s-dim 어두운 얼굴, i 아이콘 */
-export function person(m, size) {
-  const who = !m ? 'x' : m[1] === 'N' ? (m[2] === 'T' ? 'nt' : 'nf') : m[3] === 'J' ? 'sj' : 'sp';
+/** 고른 캐릭터(c: m 남, w 여)를 보여 준다. 고르지 않은 이전 참가자는 MBTI로 정하고, 그것도 없으면 그림자다. size: l 상반신, s 얼굴, s-dim 어두운 얼굴, i 아이콘 */
+export function person({ c, m } = {}, size) {
+  const who = c || (!m ? 'x' : m[1] === 'N' ? (m[2] === 'T' ? 'nt' : 'nf') : m[3] === 'J' ? 'sj' : 'sp');
   return `<img class="px ${size}" src="game/img/${who}-${size}.png" alt="">`;
 }
 

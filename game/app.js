@@ -1,5 +1,5 @@
 import { setFor } from './content.js';
-import { VERDICTS, AXES, POT, QUIZ_SECONDS, PUZZLE_SECONDS, score, winnerOf, settle, withKarma, talkTopic, countSame, isMbti } from './rules.js';
+import { VERDICTS, CHARACTERS, AXES, POT, QUIZ_SECONDS, PUZZLE_SECONDS, score, winnerOf, settle, withKarma, talkTopic, countSame, isMbti } from './rules.js';
 import { encode, decode, matchId, cleanText, NAME_MAX, NOTE_MAX } from './link.js';
 import { load, save, newId, finishPlay, roleIn, recordMatch, answerStair } from './store.js';
 import { STAIRS, GOAL, PER_STAIR, PASS } from './stairs.js';
@@ -68,19 +68,27 @@ const axisFields = (value = '') => AXES.map((x, i) => `
   </fieldset>`).join('');
 const readAxes = (data) => { const m = [0, 1, 2, 3].map((i) => data.get(`x${i}`) ?? '').join(''); return isMbti(m) ? m : ''; };
 
+function choose(next) {
+  show(`<h1 class="center">누구로 오를까요</h1><div class="looks">${Object.entries(CHARACTERS).map(([c, name]) => `<button data-act="look" data-v="${c}" aria-label="${name}자 캐릭터"${state.me.c === c ? ' aria-pressed="true"' : ''}>${person({ c }, 'l')}</button>`).join('')}</div>
+    <p class="sub center">나중에 내 정보에서 바꿀 수 있어요</p>`, {
+    look(c) { state.me.c = c; persist(); next(); },
+  }, 'gate');
+}
+
 function profile(next) {
-  show(`<div class="portrait">${person(state.me.m, 'l')}</div><h1>당신은 누구입니까</h1>
+  show(`<div class="portrait">${person(state.me, 'l')}</div><h1>당신은 누구입니까</h1>
+    <button class="text" data-act="look">캐릭터 바꾸기</button>
     <form>
       <label class="field">별명<input name="n" maxlength="${NAME_MAX}" required autocomplete="off" value="${h(state.me.n)}" placeholder="친구가 알아볼 이름"></label>
       <h2>나의 MBTI</h2>
-      <p class="sub">네 줄을 고르면 내 모습이 드러나요. 재미로 보는 성향이고, 점수에는 영향이 없어요.</p>
+      <p class="sub">친구가 내 성향을 맞혀요. 재미로 보는 성향이고, 점수에는 영향이 없어요.</p>
       ${axisFields(state.me.m)}
       <button class="main">저장</button>
       <button type="button" class="text" data-act="skip">MBTI는 비공개로 하기</button>
     </form>`, {
     submit(data) { finish(data, readAxes(data), true); },
     skip() { finish(new FormData(app.querySelector('form')), '', false); },
-    change() { app.querySelector('.portrait').innerHTML = person(readAxes(new FormData(app.querySelector('form'))), 'l'); },
+    look() { choose(() => profile(next)); },
   });
   function finish(data, m, needMbti) {
     const n = cleanText(data.get('n'), NAME_MAX);
@@ -91,7 +99,8 @@ function profile(next) {
     next();
   }
 }
-const withProfile = (next) => (state.me.n ? next() : profile(next));
+const withLook = (next) => (state.me.c ? next() : choose(next));
+const withProfile = (next) => withLook(() => (state.me.n ? next() : profile(next)));
 
 /* ---------- 처음 화면 ---------- */
 const karmaBar = (k) => `<div class="karma"><span>업</span><i role="img" aria-label="업 ${k}, 범위 −10에서 10">${Array.from({ length: 21 }, (_, i) => `<b class="${i - 10 === k ? 'at' : (i - 10) * k > 0 && Math.abs(i - 10) < Math.abs(k) ? 'on' : i === 10 ? 'zero' : ''}"></b>`).join('')}</i><span>${signed(k)}</span></div>`;
@@ -109,7 +118,7 @@ function home() {
     <button class="second" data-act="start">${duel}</button><p class="sub center">${play ? `오늘 점수 ${score(day, play)}점` : setFor(day).era ? `오늘의 역사: ${setFor(day).era}` : '질문 셋, 수수께끼 하나'}</p>`;
   const recent = Object.entries(state.matches).sort((x, y) => y[1].at - x[1].at).slice(0, 10);
   show(`<div class="hero"><canvas width="195" height="270" aria-hidden="true"></canvas><h1>오늘<br>한 판</h1><p class="motto">역사를 잊은 민족에게<br>미래는 없다</p></div>
-    ${me.n ? `<button class="me" data-act="profile" aria-label="${h(me.n)}, 내 정보 수정">${person(me.m, 'i')}<span>${h(me.n)}</span><span>${me.coins}냥</span><span>${me.streak}일째</span></button>${karmaBar(me.karma)}` : ''}
+    ${me.n ? `<button class="me" data-act="profile" aria-label="${h(me.n)}, 내 정보 수정">${person(me, 'i')}<span>${h(me.n)}</span><span>${me.coins}냥</span><span>${me.streak}일째</span></button>${karmaBar(me.karma)}` : ''}
     ${cta}
     <details><summary>천 계단 규칙</summary>
       <p>계단마다 ${PER_STAIR}문제예요. <b>${PASS}문제 이상 맞히면 한 계단 올라요.</b> 시간제한은 없고, 못 오르면 몇 번이든 다시 풀 수 있어요.</p>
@@ -124,9 +133,9 @@ function home() {
     ${recent.length ? `<section><h2>지난 대결</h2><ul class="history">${recent.map(([mid, e]) => {
       const w = winnerOf(e.match); const foe = e.role === 'A' ? e.match.B : e.match.A;
       const status = w !== 'tie' && !e.match.z ? (w === e.role ? '판결할 차례' : '판결 대기') : `+${settle(e.match)[e.role].coins}냥`;
-      return `<li><button data-act="open" data-v="${mid}">${person(foe.m, 'i')}<span>${h(foe.n)}</span><span>${w === 'tie' ? '무승부' : w === e.role ? '승' : '패'}</span><span>${status}</span></button></li>`;
+      return `<li><button data-act="open" data-v="${mid}">${person(foe, 'i')}<span>${h(foe.n)}</span><span>${w === 'tie' ? '무승부' : w === e.role ? '승' : '패'}</span><span>${status}</span></button></li>`;
     }).join('')}</ul></section>` : ''}`, {
-    climb: stair,
+    climb() { withLook(stair); },
     start() { withProfile(() => run(day, null)); },
     profile() { profile(home); },
     open(mid) { go(`#${encode(state.matches[mid].match)}`); },
@@ -163,7 +172,7 @@ function stairResult() {
   const at = passed ? n : n - 1;
   const more = STAIRS[climb.top];
   show(`<h1 class="center">${passed ? `${n}계단에 올랐어요` : '아직 오르지 못했어요'}</h1>
-    <div class="steps" role="img" aria-label="${GOAL}계단 중 ${climb.top}계단">${Array.from({ length: 10 }, (_, k) => `<i class="${from + k + 1 <= at ? 'on' : ''}" style="height:${20 + k * 14}px">${from + k + 1 === at ? person(state.me.m, 'i') : ''}</i>`).join('')}</div>
+    <div class="steps" role="img" aria-label="${GOAL}계단 중 ${climb.top}계단">${Array.from({ length: 10 }, (_, k) => `<i class="${from + k + 1 <= at ? 'on' : ''}" style="height:${20 + k * 14}px">${from + k + 1 === at ? person(state.me, 'i') : ''}</i>`).join('')}</div>
     <div class="paper tally"><strong>${right * 10}점</strong><p>정답 ${right}개 <span>오답 ${PER_STAIR - right}개</span></p></div>
     <p class="center">${passed ? `${GOAL}계단까지 ${GOAL - climb.top}계단 남았어요.` : `${PASS}개를 맞히면 올라가요. 찾아보고 다시 도전하세요.`}</p>
     ${more ? `<button class="main" data-act="go">${passed ? `${climb.top + 1}계단 오르기` : '다시 도전하기'}</button>` : `<p class="paper">지금 열린 ${STAIRS.length}계단을 모두 올랐어요. 다음 계단은 준비하고 있어요.</p>`}
@@ -276,7 +285,7 @@ function threeQuestions(day, key, lead, who, done) {
 }
 
 function ownMind(day) {
-  threeQuestions(day, `own-${day}`, '솔직하게 답하세요. 친구가 맞힙니다.', state.me.m, (picked) => {
+  threeQuestions(day, `own-${day}`, '솔직하게 답하세요. 친구가 맞힙니다.', state.me, (picked) => {
     state.plays[day].w = picked;
     delete state.guesses[`own-${day}`];
     persist();
@@ -284,7 +293,7 @@ function ownMind(day) {
   });
 }
 
-const asPlayer = (play) => { const { me } = state; return { u: me.u, n: me.n, m: me.m, k: me.karma, l: me.last, a: play.a, t: play.t, p: play.p }; };
+const asPlayer = (play) => { const { me } = state; return { u: me.u, n: me.n, c: me.c, m: me.m, k: me.karma, l: me.last, a: play.a, t: play.t, p: play.p }; };
 
 function sent(day) {
   const play = state.plays[day];
@@ -300,9 +309,9 @@ function sent(day) {
 
 function guess(ch) {
   const key = ch.c;
-  threeQuestions(ch.d, key, `${ch.A.n}님은 뭐라고 답했을까요?`, '', (picked) => {
+  threeQuestions(ch.d, key, `${ch.A.n}님은 뭐라고 답했을까요?`, { c: ch.A.c }, (picked) => {
     if (!ch.A.m) return finish('');
-    show(`${track(4, '마지막')}<div class="portrait">${person('', 'l')}</div><h1>${h(ch.A.n)}님의 MBTI는?</h1><p class="sub">줄마다 어울리는 쪽을 고르세요. 점수에는 영향이 없어요.</p>
+    show(`${track(4, '마지막')}<div class="portrait">${person({ c: ch.A.c }, 'l')}</div><h1>${h(ch.A.n)}님의 MBTI는?</h1><p class="sub">줄마다 어울리는 쪽을 고르세요. 점수에는 영향이 없어요.</p>
       <form>${axisFields()}<button class="main">결과 보기</button></form>`, {
       submit(data) { const m = readAxes(data); if (!m) return toast('네 줄을 모두 골라 주세요.'); finish(m); },
     }, 'archive');
@@ -326,7 +335,7 @@ function invited(ch) {
       share() { share(`${ch.A.n}의 도전장! 나를 이기고 내 마음도 맞혀 봐.`, ch); }, home: goHome });
   }
   const done = state.plays[ch.d];
-  return show(`<div class="portrait">${person('', 'l')}</div><div class="paper letter"><h1>${h(ch.A.n)}의 도전장</h1>
+  return show(`<div class="portrait">${person({ c: ch.A.c }, 'l')}</div><div class="paper letter"><h1>${h(ch.A.n)}의 도전장</h1>
     <dl><div><dt>상대의 업</dt><dd>${signed(ch.A.k)}</dd></div><div><dt>지난 판결</dt><dd>${ch.A.l ? VERDICTS[ch.A.l].name : '없음'}</dd></div><div><dt>걸린 돈</dt><dd>${POT}냥</dd></div></dl><em aria-hidden="true">봉인</em></div>
     <p>이긴 사람이 엽전 100냥을 어떻게 나눌지 정해요.${done ? ' 이 문제는 이미 풀었으니 그 점수로 겨루고, 마음 맞히기만 하면 돼요.' : ''}</p>
     <button class="main" data-act="accept">도전 받기</button>${back}`, {
@@ -356,7 +365,7 @@ function result(incoming) {
   const share10 = (who, v = VERDICTS[match.z]) => (win === 'tie' ? 5 : (who === win ? v.win : v.lose) / 10);
 
   show(`<h1 class="center">${title}</h1>
-    <div class="versus">${['A', 'B'].map((who) => `<div class="${who === win ? 'win' : ''}"><i>${person(match[who].m, who === win || win === 'tie' ? 's' : 's-dim')}</i><b>${score(match.d, match[who])}</b><span>${h(name(who))}</span><small>${match[who].m || 'MBTI 비공개'}</small></div>`).join('')}</div>
+    <div class="versus">${['A', 'B'].map((who) => `<div class="${who === win ? 'win' : ''}"><i>${person(match[who], who === win || win === 'tie' ? 's' : 's-dim')}</i><b>${score(match.d, match[who])}</b><span>${h(name(who))}</span><small>${match[who].m || 'MBTI 비공개'}</small></div>`).join('')}</div>
     <div class="stage" aria-hidden="true">${Array.from({ length: 10 }, () => `<i>${coin}</i>`).join('')}</div>
     ${role ? '' : claim()}
     ${settled ? settledView() : deciding ? chooser() : waiting()}
@@ -367,7 +376,7 @@ function result(incoming) {
     again() { history.pushState(null, '', location.pathname + location.search); withProfile(() => run(today(), null)); },
     claim(who) {
       state.claims[mid] = who;
-      if (!state.me.n) Object.assign(state.me, { n: match[who].n, m: match[who].m, karma: match[who].k, last: match[who].l });
+      if (!state.me.n) Object.assign(state.me, { n: match[who].n, c: match[who].c, m: match[who].m, karma: match[who].k, last: match[who].l });
       persist(); result(match);
     },
     sendResult() { share(win === 'tie' ? '비겼어! 결과 확인해 봐.' : `${match[win].n}님이 이겼어! 100냥을 어떻게 나눌지 정해 줘.`, match); },
@@ -441,7 +450,7 @@ function result(incoming) {
 function route() {
   if (location.hash.length < 2) return home();
   const match = decode(location.hash.slice(1));
-  if (!match) return show(`<div class="portrait">${person('', 'l')}</div><h1>링크를 읽을 수 없어요</h1><p>링크가 중간에 잘렸을 수 있어요. 친구에게 다시 보내 달라고 해 주세요.</p>${back}`, { home: goHome });
+  if (!match) return show(`<div class="portrait">${person({}, 'l')}</div><h1>링크를 읽을 수 없어요</h1><p>링크가 중간에 잘렸을 수 있어요. 친구에게 다시 보내 달라고 해 주세요.</p>${back}`, { home: goHome });
   return match.B ? result(match) : invited(match);
 }
 addEventListener('hashchange', route);

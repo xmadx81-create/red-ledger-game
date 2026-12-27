@@ -1,6 +1,6 @@
 // 대결 정보를 주소의 # 뒤에 담는다. # 뒤 내용은 웹 서버로 전송되지 않는다.
 // 암호화가 아니므로 링크를 가진 사람은 내용을 읽거나 고칠 수 있다.
-import { VERDICTS, isMbti, clampKarma, QUIZ_SECONDS, winnerOf } from './rules.js';
+import { VERDICTS, CHARACTERS, isMbti, clampKarma, QUIZ_SECONDS, winnerOf } from './rules.js';
 
 export const NAME_MAX = 10;
 export const NOTE_MAX = 40;
@@ -23,7 +23,7 @@ function player(p) {
   const n = cleanText(p.n, NAME_MAX);
   if (!n) throw new Error('bad name');
   return {
-    u: id(p.u), n, m: isMbti(p.m) ? p.m : '', k: clampKarma(int(p.k, -99, 99)),
+    u: id(p.u), n, c: Object.hasOwn(CHARACTERS, p.c) ? p.c : '', m: isMbti(p.m) ? p.m : '', k: clampKarma(int(p.k, -99, 99)),
     l: Object.hasOwn(VERDICTS, p.l) ? p.l : '',
     a: list(p.a, 3, -1, 3), t: list(p.t, 3, 0, QUIZ_SECONDS), p: int(p.p, 0, 2),
   };
@@ -47,12 +47,14 @@ export function validate(raw) {
 
 // 짧은 링크: 모든 값을 큰 수 하나에 차례로 쌓고 영문과 숫자 62자로 적는다.
 // 항목의 순서나 크기를 바꾸면 이미 보낸 링크가 열리지 않는다. 바꿀 때는 FORMAT을 올린다.
-const FORMAT = 0;
+// 0: 캐릭터가 없던 첫 형식 (읽기만 한다), 1: 참가자마다 캐릭터가 붙는다.
+const FORMAT = 1;
 const DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 const CHECK = 3833n; // 62²보다 작은 소수. 잘리거나 바뀐 링크를 걸러 낸다.
 const HANGUL = 11172;
 const PLAIN = HANGUL + 95; // 한글 + 기본 영문·숫자·기호. 그 밖의 글자는 PLAIN 다음에 문자 번호를 적는다.
 const TYPES = ['', ...['E', 'I'].flatMap((a) => ['S', 'N'].flatMap((b) => ['T', 'F'].flatMap((c) => ['J', 'P'].map((d) => a + b + c + d))))];
+const LOOKS = ['', 'm', 'w', '-', '-', '-', '-', '-']; // 캐릭터를 늘릴 자리를 남겨 둔다.
 const RULINGS = ['', 'give', 'share', 'merit', 'take'];
 
 /** 쓰기와 읽기가 같은 순서를 쓰도록 한 곳에 적는다. io(값, 크기)는 0 이상 크기 미만의 정수 하나를 쓰거나 읽는다. */
@@ -74,11 +76,12 @@ function layout(io, m) {
       return String.fromCodePoint(got < HANGUL ? 0xac00 + got : got < PLAIN ? got - HANGUL + 32 : io(code, 0x110000));
     }).join('');
   };
+  const format = io(FORMAT, 4);
+  if (format > FORMAT) throw new Error('bad format');
   const who = (p = {}) => ({
-    u: ident(p.u), n: text(p.n, NAME_MAX), m: pick(p.m, TYPES), k: num(p.k, -10, 10), l: pick(p.l, RULINGS),
+    u: ident(p.u), n: text(p.n, NAME_MAX), c: format ? pick(p.c, LOOKS) : '', m: pick(p.m, TYPES), k: num(p.k, -10, 10), l: pick(p.l, RULINGS),
     a: nums(p.a, 3, -1, 3), t: nums(p.t, 3, 0, 20), p: num(p.p, 0, 2),
   });
-  if (io(FORMAT, 4) !== FORMAT) throw new Error('bad format');
   const out = { v: 1, c: ident(m.c), d: num(m.d, 0, 100000), A: who(m.A), w: nums(m.w, 3, 0, 3) };
   if (io(m.B ? 1 : 0, 2)) {
     Object.assign(out, { B: who(m.B), g: nums(m.g, 3, 0, 3), h: pick(m.h, TYPES), z: pick(m.z, RULINGS), o: text(m.o, NOTE_MAX) });

@@ -7,6 +7,9 @@ export const POT = 100;
 const KARMA_RATE = 0.05;
 
 // 승자가 고르는 배분. win/lose는 각자의 기본 몫, karma는 승자의 업 변화.
+/** 플레이어가 고르는 기본 캐릭터. 그림은 game/img/{m,w}-*.png */
+export const CHARACTERS = { m: '남', w: '여' };
+
 export const VERDICTS = {
   give: { name: '베풂', desc: '더 많이 건넨다', win: 30, lose: 70, karma: 3 },
   share: { name: '나눔', desc: '똑같이 나눈다', win: 50, lose: 50, karma: 2 },

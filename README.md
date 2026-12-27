@@ -18,6 +18,7 @@ npm test    # 규칙·링크·기록 테스트
 |---|---|
 | `game/history.js` | 30일 한국사 퀴즈 90개 (퀴즈를 바꿀 때 수정, 출처는 `docs/역사퀴즈_검수표.md`) |
 | `game/stairs.js` | 천 계단 문제 (현재 1~30계단). 새 시대는 맨 뒤에 추가, 출처는 `docs/계단퀴즈_검수표.md` |
+| `game/img/m-*.png`, `w-*.png` | 플레이어가 고르는 기본 캐릭터(남, 여). 원본은 `assets/generated/characters/player_*.jpg`, 변환은 `tools/make_pixel_art.py` |
 | `game/content.js` | 퍼즐과 속마음 질문 30일치, 날짜별 구성, 보기 순서 섞기 |
 | `game/rules.js` | 점수, 보상 배분, 업, MBTI (수치를 바꿀 때 수정) |
 | `game/link.js` | 도전 링크 만들기와 검사 |

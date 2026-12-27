@@ -7,7 +7,7 @@ import { load, recordMatch, finishPlay, roleIn, answerStair } from '../game/stor
 import { STAIRS, PER_STAIR, PASS } from '../game/stairs.js';
 
 const right = SETS[0].quiz.map((x) => x.answer);
-const player = (u, over = {}) => ({ u, n: '가나', m: 'INFP', k: 0, l: '', a: right, t: [10, 10, 10], p: 2, ...over });
+const player = (u, over = {}) => ({ u, n: '가나', c: '', m: 'INFP', k: 0, l: '', a: right, t: [10, 10, 10], p: 2, ...over });
 const match = (over = {}) => ({
   v: 1, c: 'chall001', d: 0, A: player('aaaaaa'), w: [0, 1, 2],
   B: player('bbbbbb', { p: 0 }), g: [0, 1, 1], h: 'ENFP', z: '', o: '', ...over,
@@ -116,7 +116,7 @@ const oldLink = (m) => `p=${Buffer.from(JSON.stringify(m)).toString('base64url')
 test('링크: 한글을 포함해 그대로 복원된다', () => {
   for (const m of [
     match({ z: 'give', o: '떡볶이 사 줘 🙏 "내기" #1' }),
-    match({ A: player('zzzzzzzzzzzzzzzz', { n: '🙂가Aé나다라마바사', k: -10, l: 'take', a: [-1, 3, 0], t: [0, 20, 7], m: '' }), z: '' }),
+    match({ A: player('zzzzzzzzzzzzzzzz', { c: 'w', n: '🙂가Aé나다라마바사', k: -10, l: 'take', a: [-1, 3, 0], t: [0, 20, 7], m: '' }), z: '' }),
     { v: 1, c: '000000', d: 20815, A: player('0a0a0a'), w: [3, 0, 3] },
   ]) assert.deepEqual(decode(encode(m)), m);
 });
@@ -124,6 +124,11 @@ test('링크: 한글을 포함해 그대로 복원된다', () => {
 test('링크: 이전에 보낸 긴 링크도 열린다', () => {
   const m = match({ z: 'share', o: '또 하자' });
   assert.deepEqual(decode(oldLink(m)), m);
+});
+
+test('링크: 캐릭터가 없던 때 보낸 짧은 링크도 열린다', () => {
+  const m = decode('c45HNUrHdyWsQShP6QFLtR6Hchig8g');
+  assert.deepEqual([m.A.n, m.A.c, m.A.m, m.A.l, m.A.t, m.w], ['지우', '', 'INFP', 'share', [10, 9, 8], [0, 1, 2]]);
 });
 
 test('링크: 도전장은 짧고, 메신저가 끊지 않는 영문과 숫자만 쓴다', () => {
