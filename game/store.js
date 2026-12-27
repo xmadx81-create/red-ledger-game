@@ -6,12 +6,13 @@ import { PLAIN, cleanWear } from './wear.js';
 const KEY = 'oneul-hanpan-v1';
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(7)), (b) => (b % 36).toString(36)).join('');
 
-// me.rank: 전체 랭킹에 참가하면 1. log: 계단 도전 기록 [계단, 맞힌 수, 시각]
+// me.rank: 전체 랭킹에 참가하면 1. log: 계단 도전 기록 [계단, 맞힌 수, 시각, 채점]. 채점이 1이면 서버가 채점한 것, 2면 서버가 채점했지만 순위에서 0점, 없으면 이 기기에서 연습한 것
 // me.o: 옷차림 (wear.js). ids: 다른 기기의 기록과 합치기 전에 쓰던 참가자 번호. at: 내 정보와 계단을 마지막으로 바꾼 때
 export const fresh = () => ({
   ids: [],
   me: { u: newId(), n: '', c: '', o: PLAIN, m: '', karma: 0, last: '', coins: 0, streak: 0, lastDay: -1, rank: 0, at: 0 },
   // top: 오른 계단 수, now: 풀고 있는 계단, last: 방금 끝낸 계단의 결과 (a: 고른 답, left: 아직 오답 체크를 하지 않은 문제)
+  // now와 last에 id가 있으면 서버가 채점하는 도전이고, items에 받은 문제가 있다.
   climb: { top: 0, now: null, last: null, at: 0 },
   log: [],
   plays: {}, drafts: {}, guesses: {}, matches: {}, claims: {},
@@ -25,49 +26,69 @@ export function load(storage) {
   return fresh();
 }
 
-/** 계단 문제의 답을 하나 적는다. 열 개를 채우면 채점하고, 통과하면 한 계단 오른다. */
+/** 계단 문제의 답을 하나 적는다. 열 개를 채우면 채점하고, 통과하면 한 계단 오른다. 서버가 채점하는 도전은 적기만 한다. */
 export function answerStair(state, pick) {
   const { climb } = state;
   const { n, a } = climb.now;
   a.push(pick);
   climb.at = Date.now();
-  if (a.length < PER_STAIR) return;
+  if (a.length < PER_STAIR || climb.now.id) return;
   const left = STAIRS[n - 1].quiz.flatMap((q, i) => (q.answer === a[i] ? [] : [i]));
   const right = PER_STAIR - left.length;
   const passed = right >= PASS;
   if (passed) climb.top = Math.max(climb.top, n);
-  climb.last = { n, right, passed, a, left };
+  climb.last = { n, right, passed, a, left, wrong: [...left] };
   climb.now = null;
   state.log.push([n, right, climb.at]);
+}
+
+/** 서버의 채점 결과를 적는다. */
+export function gradeStair(state, { n, right, left, a, at, fair, more }) {
+  const { climb } = state;
+  const { id, items, era } = climb.now;
+  const passed = right >= PASS;
+  climb.last = { id, items, era, n, right, passed, a, left, wrong: [...left], more, again: n <= climb.top };
+  if (passed) climb.top = Math.max(climb.top, n);
+  climb.now = null;
+  climb.at = Date.now();
+  state.log = joinLogs(state.log, [[n, right, at, fair ? 1 : 2]]);
 }
 
 /** 못 오른 계단은 오답 체크를 마쳐야 다시 도전할 수 있다. */
 export const mustReview = ({ climb }) => Boolean(!climb.now && climb.last?.left?.length && !climb.last.passed && climb.last.n === climb.top + 1);
 
-/** 계단 하나의 도전 기록. 도전한 적이 없으면 null */
-export function recordOf(state, n) {
-  const tries = state.log.filter((x) => x[0] === n).sort((x, y) => x[2] - y[2]).map(([, right, at]) => ({ score: right * 10, at }));
+const joinLogs = (a, b) => [...new Map([...a, ...b].map((x) => [x.join(), x])).values()].sort((x, y) => x[2] - y[2]);
+/** 서버에 있는 도전 기록으로 바꾼다. 이 기기에서 연습한 기록은 남긴다. */
+export const useServerLog = (state, log) => { state.log = joinLogs(state.log.filter((x) => !x[3]), log); };
+const pointsOf = ([, right, , mark]) => (mark === 2 ? 0 : right * 10);
+
+/** 계단 하나의 도전 기록. 도전한 적이 없으면 null. graded: 서버가 채점한 기록만 본다 */
+export function recordOf(state, n, graded = false) {
+  const tries = state.log.filter((x) => x[0] === n && (!graded || x[3])).sort((x, y) => x[2] - y[2]).map((x) => ({ score: pointsOf(x), right: x[1], at: x[2], fast: x[3] === 2 }));
   if (!tries.length) return null;
   const scores = tries.map((t) => t.score);
-  return { tries, first: scores[0], best: Math.max(...scores), worst: Math.min(...scores), once: scores[0] >= PASS * 10 };
+  return { tries, first: scores[0], best: Math.max(...scores), worst: Math.min(...scores), once: scores[0] >= PASS * 10, passed: tries.some((t) => t.right >= PASS) };
 }
 
 /**
  * 누적 점수: 통과한 계단마다 첫 도전 점수를 더한다. 답을 알고 다시 풀어 얻은 점수는 넣지 않는다.
- * 도전 기록을 남기기 전에 통과한 계단은 70점으로 센다. 서버(supabase/setup.sql의 rank_me)도 같은 방법으로 센다.
+ * graded면 서버가 채점한 기록만 센다. 서버(supabase/setup.sql의 quiz.rank)도 같은 방법으로 센다.
  */
-export function totals(state) {
-  const sum = { score: 0, once: 0, tries: 0 };
-  const first = new Map();
-  for (const [n, right, at] of state.log) {
-    if (n > state.climb.top) continue;
-    sum.tries += 1;
-    if (!(first.get(n)?.at <= at)) first.set(n, { right, at });
+export function totals(state, graded = false) {
+  const stairs = new Map();
+  for (const x of [...state.log].sort((a, b) => a[2] - b[2])) {
+    if (graded && !x[3]) continue;
+    const s = stairs.get(x[0]) ?? { first: pointsOf(x), tries: 0, passed: false };
+    s.tries += 1;
+    s.passed ||= x[1] >= PASS;
+    stairs.set(x[0], s);
   }
-  for (let n = 1; n <= state.climb.top; n++) {
-    const right = first.get(n)?.right;
-    sum.score += (right ?? PASS) * 10;
-    if (right >= PASS) sum.once += 1;
+  const sum = { score: 0, once: 0, tries: 0 };
+  for (const s of stairs.values()) {
+    if (!s.passed) continue;
+    sum.score += s.first;
+    sum.tries += s.tries;
+    if (s.first >= PASS * 10) sum.once += 1;
   }
   return sum;
 }
@@ -132,12 +153,12 @@ export function merge(server, local) {
 
   const newer = b.climb.at > a.climb.at ? b.climb : a.climb;
   const top = Math.max(a.climb.top, b.climb.top);
-  const climb = { ...newer, top, now: newer.now?.n === top + 1 ? newer.now : null };
+  const climb = { ...newer, top, now: newer.now?.id || newer.now?.n === top + 1 ? newer.now : null };
 
   const profile = b.me.at > a.me.at || !a.me.n ? b.me : a.me;
   const days = b.me.lastDay > a.me.lastDay || (b.me.lastDay === a.me.lastDay && b.me.streak > a.me.streak) ? b.me : a.me;
   const me = { ...a.me, n: profile.n, c: profile.c || a.me.c || b.me.c, o: cleanWear(profile.o), m: profile.m, rank: profile.rank, at: profile.at, streak: days.streak, lastDay: days.lastDay, ...purse(a, b, matches) };
-  const log = [...new Map([...a.log, ...b.log].map((x) => [x.join(), x])).values()].sort((x, y) => x[2] - y[2]);
+  const log = joinLogs(a.log, b.log);
   const ids = [...new Set([...a.ids, ...b.ids, b.me.u])].filter((u) => u !== me.u);
   return { ids, me, climb, log, plays, drafts, matches, guesses: { ...a.guesses, ...b.guesses }, claims: { ...a.claims, ...b.claims } };
 }

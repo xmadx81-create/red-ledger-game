@@ -106,6 +106,14 @@ export function sync(getState, adopt, fresh = false) {
 /** 전체 랭킹. 로그인하지 않아도 볼 수 있고, 로그인했으면 내 줄에 me가 붙는다. */
 export const board = async () => call('/rest/v1/rpc/leaderboard', { method: 'POST', token: loggedIn() ? await token() : undefined, body: {} });
 
+// 계단 채점 (supabase/setup.sql). 점수는 서버가 매기고, 이 기기는 고른 답만 보낸다.
+const rpc = async (name, body) => call(`/rest/v1/rpc/${name}`, { method: 'POST', token: await token(), body });
+export const startStair = (n) => rpc('start_stair', { n });
+export const submitStair = (attempt, picks) => rpc('submit_stair', { attempt, picks });
+export const checkAnswer = (attempt, item, pick) => rpc('check_answer', { attempt, item, pick });
+export const myAttempts = () => rpc('my_attempts', {});
+export const lastStair = () => call('/rest/v1/rpc/last_stair', { method: 'POST', body: {} });
+
 export async function logout() {
   await queue;
   try { await call('/auth/v1/logout?scope=local', { method: 'POST', token: await token() }); } catch { /* 서버에 닿지 않아도 이 기기에서는 로그아웃한다 */ }

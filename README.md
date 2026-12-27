@@ -10,6 +10,7 @@ Node.js 22 이상이 필요하며, 설치할 패키지는 없습니다.
 ```bash
 npm start   # http://localhost:5173
 npm test    # 규칙·링크·기록 테스트
+npm run test:server  # 서버 채점 테스트 (시험용 PostgreSQL 필요, tests/server/run.mjs 참고)
 ```
 
 ## 구조
@@ -22,6 +23,7 @@ npm test    # 규칙·링크·기록 테스트
 | `game/wear.js`, `game/img/wear/` | 캐릭터 꾸미기: 선택지, 열리는 계단, 글 알아듣기와 부위 그림. 원본은 `assets/generated/parts/`, 변환은 `tools/make_looks.py` |
 | `manifest.webmanifest`, `sw.js`, `game/install.js`, `tools/make_icon.cjs` | 홈 화면에 추가(앱 설치), 인터넷 없이 열기, 앱 아이콘. 배포할 때 `index.html`, `game/`과 함께 복사한다 |
 | `game/cloud.js`, `game/config.js`, `supabase/setup.sql` | SNS 로그인과 기록 저장. 설정 순서는 `docs/로그인_설정_안내.md`, 설정 전에는 버튼이 나오지 않는다 |
+| `supabase/setup.sql`, `tools/make_questions.mjs`, `tests/server/` | 서버 채점과 전체 랭킹, 문제 등록, 조작 시도 검사. 설계는 `docs/서버채점_설계서.md`. **51계단부터의 정답은 이 공개 저장소에 두지 않는다** |
 | `game/content.js` | 퍼즐과 속마음 질문 30일치, 날짜별 구성, 보기 순서 섞기 |
 | `game/rules.js` | 점수, 보상 배분, 업, MBTI (수치를 바꿀 때 수정) |
 | `game/link.js` | 도전 링크 만들기와 검사 |

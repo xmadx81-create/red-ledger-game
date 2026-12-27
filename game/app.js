@@ -1,8 +1,8 @@
 import { setFor } from './content.js';
 import { VERDICTS, CHARACTERS, AXES, POT, QUIZ_SECONDS, PUZZLE_SECONDS, score, winnerOf, settle, withKarma, talkTopic, countSame, isMbti } from './rules.js';
 import { encode, decode, matchId, cleanText, NAME_MAX, NOTE_MAX } from './link.js';
-import { load, save, fresh, newId, finishPlay, isMe, roleIn, recordMatch, answerStair, mustReview, recordOf, totals } from './store.js';
-import { PROVIDERS, providers, loggedIn, login, finishLogin, sync, board, logout, deleteAccount } from './cloud.js';
+import { load, save, fresh, newId, finishPlay, isMe, roleIn, recordMatch, answerStair, gradeStair, useServerLog, mustReview, recordOf, totals } from './store.js';
+import { PROVIDERS, providers, loggedIn, login, finishLogin, sync, board, startStair, submitStair, checkAnswer, myAttempts, lastStair, logout, deleteAccount } from './cloud.js';
 import { STAIRS, GOAL, PER_STAIR, PASS } from './stairs.js';
 import { isApp, install, howTo } from './install.js';
 import { person, paint, scene, coin, spot, rain } from './art.js';
@@ -197,8 +197,8 @@ function home() {
   const next = STAIRS[climb.top];
   const duel = play ? '친구에게 도전장 보내기' : state.drafts[day] ? '친구 대결 이어서 하기' : '오늘의 친구 대결';
   const cta = `<p class="climbed"><b>${climb.top}</b> / ${GOAL}계단</p>
-    ${next ? `<button class="main" data-act="climb">${climb.now ? '이어서 오르기' : mustReview(state) ? '오답 체크하기' : `${climb.top + 1}계단 ${recordOf(state, climb.top + 1) ? '재도전' : '오르기'}`}</button><p class="sub center">${next.era} · ${next.level}</p>`
-    : `<p class="paper">지금 열린 ${STAIRS.length}계단을 모두 올랐어요. 다음 계단은 준비하고 있어요.</p>`}
+    ${next ? `<button class="main" data-act="climb">${climb.now ? (climb.now.a.length === PER_STAIR ? '채점 받기' : '이어서 오르기') : mustReview(state) ? '오답 체크하기' : `${climb.top + 1}계단 ${recordOf(state, climb.top + 1, loggedIn()) ? '재도전' : '오르기'}`}</button><p class="sub center">${next.era} · ${next.level}</p>`
+    : `<div class="next">${allClimbed()}</div>`}
     <button class="second" data-act="start">${duel}</button><p class="sub center">${play ? `오늘 점수 ${score(day, play)}점` : setFor(day).era ? `오늘의 역사: ${setFor(day).era}` : '질문 셋, 수수께끼 하나'}</p>`;
   const recent = Object.entries(state.matches).sort((x, y) => y[1].at - x[1].at).slice(0, 10);
   show(`<div class="hero">${scene(me.o)}<canvas width="195" height="270" aria-hidden="true"></canvas><h1>오늘<br>한 판</h1><p class="motto">역사를 잊은 민족에게<br>미래는 없다</p></div>
@@ -214,6 +214,7 @@ function home() {
       <p>계단을 오르면 캐릭터의 옷과 배경이 하나씩 열려요.</p>
       <p>다 풀면 점수와 맞힌 수, 틀린 수만 나와요. <b>${PASS * 10}점을 못 넘기면 오답 체크를 하고 다시 도전해요.</b> 오답 체크에서는 틀린 문제의 답을 직접 찾아요.</p>
       <p>누적 점수는 통과한 계단의 첫 도전 점수를 더한 값이에요. 다시 풀어 얻은 점수는 최고 점수에만 남아요.</p>
+      <p>로그인하면 서버가 채점하고, 그 점수만 전체 랭킹에 올라가요. 로그인하지 않으면 연습이에요.</p>
     </details>
     <details><summary>친구 대결 규칙</summary>
       <p>대결마다 엽전 ${POT}냥이 걸려요. <b>이긴 사람이 어떻게 나눌지 정해요.</b></p>
@@ -229,7 +230,7 @@ function home() {
     account,
     async install() { if (!(await install())) addHelp(); },
     invite() { share('천 계단을 오르는 역사 퀴즈, 오늘 한 판! 몇 계단까지 오를 수 있어?'); },
-    climb() { withLook(stair); },
+    climb() { withLook(() => stair()); },
     wear() { wardrobe(goHome); },
     start() { withProfile(() => run(day, null)); },
     profile() { profile(home); },
@@ -237,6 +238,7 @@ function home() {
     records() { records(); },
     rank: ranking,
   }, 'home');
+  if (!next && providers.length) openMore();
   if (joined()) standing().then((s) => { const b = app.querySelector('.hero ~ .duo [data-act=rank]'); if (s && b) b.textContent = `전체 랭킹 ${s.mine.place}위`; });
   if (placeOf(me.o).rain) timer = rain(app.querySelector('.hero canvas'));
   if (postponed && loggedIn()) { postponed = false; backUp(true); }
@@ -302,47 +304,128 @@ const lookUp = (items) => `<section><h2>궁금하면 찾아보세요</h2><ul cla
 const mixed = (options, i, tries) => { const by = (tries * (1 + (i % 3))) % 4; const all = options.map((o, k) => [o, k]); return [...all.slice(by), ...all.slice(0, by)]; };
 const mixedButtons = (options, i, tries) => `<div class="options">${mixed(options, i, tries).map(([o, k]) => `<button data-act="pick" data-v="${k}">${h(o)}</button>`).join('')}</div>`;
 
-function stair() {
+const allClimbed = () => `<p class="paper">지금 열린 ${state.climb.top}계단을 모두 올랐어요. 다음 계단은 준비하고 있어요.</p>`;
+/** 게임 파일에 없는 계단은 정답이 서버에만 있다. 새 계단이 열렸으면 첫 화면에 버튼을 보여 준다. */
+async function openMore() {
+  const box = app.querySelector('.next');
+  const last = await lastStair().catch(() => 0);
+  if (last <= state.climb.top || !box.isConnected) return;
+  box.innerHTML = loggedIn() ? `<button class="main" data-act="climb">${state.climb.top + 1}계단 오르기</button>`
+    : `<p class="paper">${STAIRS.length + 1}계단부터는 로그인하고 올라요.</p><button class="main" data-act="account">로그인하고 이어서 오르기</button>`;
+}
+
+/** 계단을 오른다. 로그인했으면 서버에서 문제를 받고, 아니면 게임 파일의 문제로 연습한다. n: 점수를 받으려고 다시 푸는 계단 */
+async function stair(n) {
+  // 로그인하기 전에 풀던 것은 서버가 채점할 수 없으므로 새로 시작한다.
+  if (state.climb.now && loggedIn() && !state.climb.now.id && !state.climb.now.practice) state.climb.now = null;
+  if (state.climb.now) return play();
+  if (!n && mustReview(state)) return review();
+  const want = n ?? state.climb.top + 1;
+  if (!loggedIn()) return STAIRS[want - 1] ? begin({ n: want }) : home();
+  show(`<h1>${want}계단</h1><p class="sub wait">문제를 받고 있어요.</p>${back}`, { home: goHome });
+  const waiting = app.querySelector('.wait');
+  let got;
+  try {
+    got = await startStair(want);
+    // 오른 계단이 아직 서버에 저장되지 않았을 수 있다.
+    if (got.state === 'locked' && await backUp()) got = await startStair(want);
+  } catch { return waiting.isConnected && noServer(want, n); }
+  if (!waiting.isConnected) return undefined;
   const { climb } = state;
-  if (!STAIRS[climb.top]) return home();
-  if (mustReview(state)) return review();
-  climb.now ??= { n: climb.top + 1, a: [] };
-  const { n, a } = climb.now;
-  const { era, level, quiz: items } = STAIRS[n - 1];
+  if (got.state === 'open') return begin(got);
+  if (got.state === 'review') {
+    climb.last = { ...got, passed: false, wrong: [...got.left], again: want <= climb.top };
+    persist();
+    return review();
+  }
+  if (got.state === 'passed' && want > climb.top) { climb.top = want; persist(); return stair(); }
+  if (got.state === 'locked') { climb.top = got.top; persist(); }
+  goHome();
+  return toast({ passed: '이미 통과한 계단이에요.', locked: '앞 계단부터 올라야 해요.', slow: '도전이 너무 잦아요. 잠시 쉬었다가 다시 해 주세요.' }[got.state] ?? '다음 계단은 준비하고 있어요.');
+}
+function begin({ n, id, items, era, level, tries, practice }) {
+  state.climb.now = { n, a: [], ...(id ? { id, items, era, level, tries } : {}), ...(practice ? { practice } : {}) };
+  persist();
+  play();
+}
+function noServer(want, n) {
+  show(`<h1>문제를 받지 못했어요</h1><p>인터넷 연결을 확인하고 다시 해 주세요.</p><button class="main" data-act="retry">다시 시도하기</button>
+    ${STAIRS[want - 1] ? '<button class="second" data-act="practice">연습으로 풀기</button><p class="sub">연습으로도 계단을 오를 수 있지만, 랭킹 점수는 없어요. 점수는 나중에 내 계단 기록에서 받을 수 있어요.</p>' : ''}${back}`, {
+    retry() { stair(n); },
+    practice() { begin({ n: want, practice: true }); },
+    home: goHome,
+  });
+}
+
+function play() {
+  const { n, a, id, items = STAIRS[n - 1].quiz, era = STAIRS[n - 1].era, level = STAIRS[n - 1].level, practice, tries = recordOf(state, n)?.tries.length ?? 0 } = state.climb.now;
   const i = a.length;
-  const tries = recordOf(state, n)?.tries.length ?? 0;
-  return show(`<div class="play"><div class="track"><span>${n}계단${tries ? ` · ${tries + 1}번째` : ''}</span><i class="ten" role="img" aria-label="${PER_STAIR}문제 중 ${i + 1}번째">${items.map((_, k) => `<b class="${k < i ? 'on' : k === i ? 'now' : ''}"></b>`).join('')}</i></div>
-    <div class="host"></div><div class="talk"><p>${era} · ${items[i].work ? '작품과 기록' : level}</p><h1>${h(items[i].text)}</h1></div>${mixedButtons(items[i].options, i, tries)}
+  if (i === PER_STAIR) return grade();
+  return show(`<div class="play"><div class="track"><span>${n}계단${practice ? ' · 연습' : tries ? ` · ${tries + 1}번째` : ''}</span><i class="ten" role="img" aria-label="${PER_STAIR}문제 중 ${i + 1}번째">${items.map((_, k) => `<b class="${k < i ? 'on' : k === i ? 'now' : ''}"></b>`).join('')}</i></div>
+    <div class="host"></div><div class="talk"><p>${h(era)} · ${items[i].work ? '작품과 기록' : h(level)}</p><h1>${h(items[i].text)}</h1></div>${id ? optionButtons(items[i].options) : mixedButtons(items[i].options, i, tries)}
     <button class="text" data-act="home">쉬었다 하기</button></div>`, {
     pick(v) {
       answerStair(state, Number(v));
       persist();
-      if (climb.now) stair(); else stairResult();
+      if (state.climb.now) play(); else stairResult();
     },
     home: goHome,
   }, 'host');
 }
 
+/** 고른 답을 서버에 보내 채점받는다. 실패하면 답을 남겨 두고 다시 보낸다. 같은 답을 두 번 보내도 결과는 하나다. */
+async function grade() {
+  const { id, a } = state.climb.now;
+  show(`<h1>채점하고 있어요</h1><p class="sub wait">잠시만 기다려 주세요.</p>${back}`, { home: goHome });
+  const waiting = app.querySelector('.wait');
+  let got = null;
+  try { got = await submitStair(id, a); } catch { /* 아래에서 다시 보내기를 안내한다 */ }
+  if (state.climb.now?.id !== id) return;
+  if (got?.state === 'done') {
+    gradeStair(state, got);
+    persist();
+    if (waiting.isConnected) stairResult(); else if (app.querySelector('.hero')) home();
+    return;
+  }
+  if (got) { state.climb.now = null; persist(); if (waiting.isConnected) { goHome(); toast('이 도전을 찾지 못했어요. 다시 시작해 주세요.'); } return; }
+  if (!waiting.isConnected) return;
+  show(`<h1>채점하지 못했어요</h1><p>고른 답은 저장해 두었어요. ${loggedIn() ? '인터넷에 연결되면 다시 보내 주세요.' : '다시 로그인하면 채점받을 수 있어요.'}</p>
+    <button class="main" data-act="${loggedIn() ? 'retry' : 'account'}">${loggedIn() ? '다시 보내기' : '로그인하기'}</button>${back}`, { retry: grade, account, home: goHome });
+}
+
 /** 오답 체크: 틀린 문제를 다시 풀어 답을 직접 찾는다. 답을 찾기 전에는 알려 주지 않는다. */
 function review() {
-  const { climb } = state;
-  const { n, a, left } = climb.last;
+  const { last } = state.climb;
+  const { n, id, a, left, wrong = left, items = STAIRS[n - 1].quiz, era = STAIRS[n - 1].era } = last;
   if (!left.length) return stairResult();
-  const { era, quiz: items } = STAIRS[n - 1];
   const i = left[0];
   const q = items[i];
-  const wrong = items.flatMap((x, k) => (x.answer === a[k] ? [] : [k]));
   const at = wrong.length - left.length;
+  let busy = false;
   show(`<div class="play"><div class="track"><span>오답 체크</span><i class="ten" role="img" aria-label="틀린 ${wrong.length}문제 중 ${at + 1}번째">${wrong.map((_, k) => `<b class="${k < at ? 'on' : k === at ? 'now' : ''}"></b>`).join('')}</i></div>
-    <div class="host"></div><div class="talk"><p>${n}계단 · ${era}</p><h1>${h(q.text)}</h1></div>${optionButtons(q.options)}
+    <div class="host"></div><div class="talk"><p>${n}계단 · ${h(era)}</p><h1>${h(q.text)}</h1></div>${optionButtons(q.options)}
     <p class="sub center">줄을 그은 답은 틀렸어요. 답을 찾아보세요.</p><button class="text" data-act="home">쉬었다 하기</button></div>`, {
-    pick(v, el) {
-      if (Number(v) !== q.answer) { el.classList.add('wrong'); el.disabled = true; return; }
+    async pick(v, el) {
+      if (busy) return;
+      busy = true;
+      let good = Number(v) === q.answer;
+      if (id) {
+        try {
+          const got = await checkAnswer(id, i, Number(v));
+          if (got.state === 'gone') { state.climb.last = null; persist(); goHome(); toast('이 도전을 찾지 못했어요. 다시 시작해 주세요.'); return; }
+          good = got.good;
+        } catch { toast('확인하지 못했어요. 인터넷 연결을 확인해 주세요.'); busy = false; return; }
+      }
+      busy = false;
+      if (good) {
+        if (left[0] === i) left.shift();
+        state.climb.at = Date.now();
+        persist();
+      }
+      if (!el.isConnected) return;
+      if (!good) { el.classList.add('wrong'); el.disabled = true; return; }
       el.classList.add('right');
-      left.shift();
-      climb.at = Date.now();
-      persist();
-      reveal(true, q.options[q.answer], '', review, `<a href="${searchFor(q)}" target="_blank" rel="noopener noreferrer">더 알아보기</a>`);
+      reveal(true, q.options[v], '', review, `<a href="${searchFor(q)}" target="_blank" rel="noopener noreferrer">더 알아보기</a>`);
     },
     home: goHome,
   }, 'host');
@@ -354,24 +437,26 @@ function review() {
 
 function stairResult() {
   const { climb } = state;
-  const { n, right, passed, left = [] } = climb.last;
-  const record = recordOf(state, n);
-  const sum = totals(state);
+  const { n, id, right, passed, left = [], items = STAIRS[n - 1].quiz, again } = climb.last;
+  const record = recordOf(state, n, Boolean(id));
+  const sum = totals(state, loggedIn());
+  const fast = id && record?.tries.at(-1).fast;
   const from = Math.floor((n - 1) / 10) * 10;
   const at = passed ? n : n - 1;
-  const more = STAIRS[climb.top];
-  const gift = passed && openedAt(n);
+  const more = STAIRS[climb.top] || (climb.last.more && climb.top === n);
+  const gift = passed && !again && openedAt(n);
   show(`<h1 class="center">${passed ? `${n}계단에 올랐어요` : '아직 오르지 못했어요'}</h1>
     <div class="steps" role="img" aria-label="${GOAL}계단 중 ${climb.top}계단">${Array.from({ length: 10 }, (_, k) => `<i class="${from + k + 1 <= at ? 'on' : ''}" style="height:${20 + k * 14}px">${from + k + 1 === at ? person(state.me, 'i') : ''}</i>`).join('')}</div>
     <div class="paper tally"><strong>${right * 10}점</strong><p>정답 ${right}개 <span>오답 ${PER_STAIR - right}개</span></p></div>
-    <p class="center">${passed ? `${record?.once ? '한 번에 통과했어요! ' : record ? `${record.tries.length}번 만에 통과했어요. ` : ''}누적 ${sum.score.toLocaleString()}점` : left.length ? `${PASS * 10}점부터 올라가요. 틀린 문제의 답을 찾으면 다시 도전할 수 있어요.` : '오답 체크를 마쳤어요. 이제 다시 도전하세요.'}</p>
+    <p class="center">${passed ? `${record?.once ? '한 번에 통과했어요! ' : record ? `${record.tries.length}번 만에 통과했어요. ` : ''}누적 ${sum.score.toLocaleString()}점${loggedIn() && !id ? ' (연습은 점수가 없어요)' : ''}` : left.length ? `${PASS * 10}점부터 올라가요. 틀린 문제의 답을 찾으면 다시 도전할 수 있어요.` : '오답 체크를 마쳤어요. 이제 다시 도전하세요.'}</p>
+    ${fast ? '<p class="center sub">10초 안에 푼 도전은 랭킹에서 0점이에요.</p>' : ''}
     ${passed ? '<p class="center rival" role="status"></p>' : ''}
     ${gift ? `<button class="dress gift" data-act="try">${sample(gift[1], gift[2])}<span>새로 열린 ${gift[1] === 5 ? '배경' : '옷'}<br><b>${nameOf(gift[1], gift[2], state.me.c)}</b></span><small>${gift[1] === 5 ? '바꿔 보기' : '입어 보기'}</small></button>` : ''}
     ${left.length ? `<button class="${passed ? 'second' : 'main'}" data-act="review">오답 체크 ${left.length}문제</button>` : ''}
-    ${!passed && left.length ? '' : more ? `<button class="main" data-act="go">${passed ? `${climb.top + 1}계단 오르기` : '다시 도전하기'}</button>` : `<p class="paper">지금 열린 ${STAIRS.length}계단을 모두 올랐어요. 다음 계단은 준비하고 있어요.</p>`}
+    ${!passed && left.length ? '' : more ? `<button class="main" data-act="go">${passed ? `${climb.top + 1}계단 오르기` : '다시 도전하기'}</button>` : allClimbed()}
     <div class="duo"><button data-act="records">내 계단 기록</button>${providers.length ? '<button data-act="rank">전체 랭킹</button>' : ''}</div>
-    ${lookUp(STAIRS[n - 1].quiz)}${back}`, {
-    go: stair,
+    ${lookUp(items)}${back}`, {
+    go() { if (!passed && again) stair(n); else stair(); },
     review,
     records() { records(n); },
     rank: ranking,
@@ -382,7 +467,7 @@ function stairResult() {
     },
     home: goHome,
   });
-  if (passed && joined()) {
+  if (passed && id && joined()) {
     const el = app.querySelector('.rival');
     backUp().then(standing).then((s) => { if (s) el.textContent = chase(s); });
   }
@@ -391,19 +476,39 @@ function stairResult() {
 /* ---------- 기록과 랭킹 ---------- */
 const when = (at) => new Date(at).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
+/** 내 계단 기록. 로그인했으면 서버가 채점한 기록을 받아서 보여 준다. */
+async function records(n) {
+  if (!loggedIn()) return recordPage(n);
+  show(`<h1>내 계단 기록</h1><p class="sub wait">기록을 불러오고 있어요.</p>${back}`, { home: goHome });
+  const waiting = app.querySelector('.wait');
+  let ok = true;
+  try {
+    const got = await myAttempts();
+    useServerLog(state, got.log);
+    state.climb.top = Math.max(state.climb.top, got.top);
+    persist();
+  } catch { ok = false; }
+  if (!waiting.isConnected) return undefined;
+  if (!ok) toast('서버의 기록을 받지 못해서 이 기기의 기록을 보여 드려요.');
+  return recordPage(n);
+}
+
 /** 계단마다 첫 점수, 최고와 최하 점수, 도전 기록을 열 계단씩 보여 준다. */
-function records(n = Math.max(1, state.climb.top)) {
+function recordPage(n = Math.max(1, state.climb.top)) {
+  const graded = loggedIn();
   const { top } = state.climb;
   const from = Math.floor((n - 1) / 10) * 10;
-  const sum = totals(state);
-  const all = state.log.map((x) => x[1] * 10);
-  const tried = recordOf(state, top + 1) ? top + 1 : top;
+  const sum = totals(state, graded);
+  const all = state.log.filter((x) => !graded || x[3]).map((x) => (x[3] === 2 ? 0 : x[1] * 10));
+  const tried = recordOf(state, top + 1, graded) ? top + 1 : top;
+  const upTo = (k) => totals({ log: state.log.filter((x) => x[0] <= k) }, graded).score.toLocaleString();
   const rows = Array.from({ length: 10 }, (_, k) => from + k + 1).filter((k) => k <= tried).map((k) => {
-    const r = recordOf(state, k);
-    if (!r) return `<li><p class="sub">${k}계단 · 기록을 남기기 전에 통과 (${PASS * 10}점으로 계산)</p></li>`;
-    const how = k > top ? '도전 중' : r.once ? '한 번에 통과' : `${r.tries.length}번 만에 통과`;
-    return `<li><details><summary><b>${k}계단</b><span class="${k <= top && r.once ? 'once' : ''}">${how}</span><small>첫 ${r.first} · 최고 ${r.best} · 최하 ${r.worst}${k <= top ? ` · 누적 ${totals({ ...state, climb: { top: k } }).score.toLocaleString()}` : ''}</small></summary>
-      <ol>${r.tries.map((t) => `<li>${t.score}점 <small>${when(t.at)}</small></li>`).join('')}</ol></details></li>`;
+    const r = recordOf(state, k, graded);
+    const take = graded && k <= top && !r?.passed ? `<button class="text" data-act="take" data-v="${k}">${r ? '다시 도전하기' : '점수 받기'}</button>` : '';
+    if (!r) return `<li><p class="none"><span>${k}계단 · ${graded ? '연습으로 통과, 점수 없음' : '남은 기록 없음'}</span>${take}</p></li>`;
+    const how = !r.passed ? '도전 중' : r.once ? '한 번에 통과' : `${r.tries.length}번 만에 통과`;
+    return `<li><details><summary><b>${k}계단</b><span class="${r.once ? 'once' : ''}">${how}</span><small>첫 ${r.first} · 최고 ${r.best} · 최하 ${r.worst}${r.passed ? ` · 누적 ${upTo(k)}` : ''}</small></summary>
+      <ol>${r.tries.map((t) => `<li>${t.score}점 <small>${when(t.at)}</small></li>`).join('')}</ol>${take}</details></li>`;
   });
   show(`<h1>내 계단 기록</h1>
     <div class="paper tally"><strong>${sum.score.toLocaleString()}점</strong><p>누적 점수</p></div>
@@ -411,7 +516,7 @@ function records(n = Math.max(1, state.climb.top)) {
       <tr><th>최고 점수</th><td>${all.length ? `${Math.max(...all)}점` : '없음'}</td></tr><tr><th>최하 점수</th><td>${all.length ? `${Math.min(...all)}점` : '없음'}</td></tr></tbody></table>
     ${rows.length ? `<h2>${from + 1}~${from + 10}계단</h2><ul class="log">${rows.join('')}</ul>
       <div class="duo"><button data-act="turn" data-v="${from - 9}"${from ? '' : ' disabled'}>앞 계단</button><button data-act="turn" data-v="${from + 11}"${tried > from + 10 ? '' : ' disabled'}>다음 계단</button></div>` : '<p>아직 도전한 계단이 없어요.</p>'}
-    ${back}`, { turn(v) { records(Number(v)); }, home: goHome });
+    ${back}`, { turn(v) { recordPage(Number(v)); }, take(v) { stair(Number(v)); }, home: goHome });
 }
 
 const joined = () => loggedIn() && state.me.rank === 1;
@@ -429,17 +534,20 @@ async function ranking() {
   if (!waiting.isConnected) return;
   const s = mineIn(rows);
   const line = (r) => `<li${r.me ? ' class="mine"' : ''}><b>${r.place}</b>${person({ c: r.look?.c === 'w' ? 'w' : 'm', o: cleanWear(r.look?.o) }, 'i')}<span>${h(r.name)}<small>${r.top}계단 · 한 번에 ${r.once}</small></span><strong>${r.score.toLocaleString()}</strong></li>`;
+  const unscored = loggedIn() ? state.climb.top - new Set(state.log.filter((x) => x[3] && x[1] >= PASS).map((x) => x[0])).size : 0;
   const join = `<section class="paper"><h2>나도 겨루기</h2><p>참가하면 별명, 캐릭터, 오른 계단, 누적 점수, 한 번에 통과한 계단 수와 순위가 <b>이 게임을 여는 모든 사람에게</b> 보여요. MBTI와 답은 보이지 않아요. 언제든 빠질 수 있어요.</p></section>
     <button class="main" data-act="${loggedIn() ? 'join' : 'account'}">${loggedIn() ? '동의하고 참가하기' : '로그인하고 참가하기'}</button>`;
   show(`<h1>전체 랭킹</h1>
     ${s ? `<p class="rival">${h(chase(s))}</p><div class="duo"><button data-act="climb">계단 오르기</button><button data-act="boast">순위 자랑하기</button></div>` : joined() ? '<p>내 순위를 아직 올리지 못했어요. 잠시 뒤 다시 열어 주세요.</p>' : join}
+    ${unscored > 0 ? `<p class="sub">점수가 없는 계단이 ${unscored}개 있어요. 서버가 채점한 계단만 점수가 돼요.</p><button class="text" data-act="records">내 계단 기록에서 점수 받기</button>` : ''}
     ${rows.length ? `<p class="sub">${rows[0].people.toLocaleString()}명이 겨루고 있어요</p><ol class="board">${rows.map(line).join('')}</ol>` : '<p>아직 아무도 없어요. 첫 번째 자리를 차지해 보세요.</p>'}
     <p class="sub">통과한 계단의 첫 도전 점수를 더해 순위를 정해요. 같으면 한 번에 통과한 계단이 많은 사람, 도전 횟수가 적은 사람이 앞서요.</p>
     ${joined() ? '<button class="text" data-act="leave">랭킹에서 빠지기</button><br>' : ''}${back}`, {
     account,
     join() { withProfile(() => enter(1)); },
     leave() { if (confirm('랭킹에서 빠질까요? 계단 기록은 그대로 남아요.')) enter(0); },
-    climb() { withLook(stair); },
+    climb() { withLook(() => stair()); },
+    records() { records(1); },
     boast() { share(`오늘 한 판 전체 ${s.mine.place}위, ${s.mine.score.toLocaleString()}점! 나를 따라잡을 수 있어?`); },
     home: goHome,
   });
