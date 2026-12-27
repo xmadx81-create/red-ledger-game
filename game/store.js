@@ -1,11 +1,14 @@
 import { settle, clampKarma, winnerOf } from './rules.js';
 import { matchId } from './link.js';
+import { STAIRS, PER_STAIR, PASS } from './stairs.js';
 
 const KEY = 'oneul-hanpan-v1';
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(7)), (b) => (b % 36).toString(36)).join('');
 
 const fresh = () => ({
   me: { u: newId(), n: '', m: '', karma: 0, last: '', coins: 0, streak: 0, lastDay: -1 },
+  // top: 오른 계단 수, now: 풀고 있는 계단, last: 방금 끝낸 계단의 결과
+  climb: { top: 0, now: null, last: null },
   plays: {}, drafts: {}, guesses: {}, matches: {}, claims: {},
 });
 
@@ -15,6 +18,19 @@ export function load(storage) {
     if (saved?.me?.u) return { ...fresh(), ...saved };
   } catch { /* 저장값이 없거나 손상됨: 새로 시작 */ }
   return fresh();
+}
+
+/** 계단 문제의 답을 하나 적는다. 열 개를 채우면 채점하고, 통과하면 한 계단 오른다. */
+export function answerStair(state, pick) {
+  const { climb } = state;
+  const { n, a } = climb.now;
+  a.push(pick);
+  if (a.length < PER_STAIR) return;
+  const right = STAIRS[n - 1].quiz.filter((q, i) => q.answer === a[i]).length;
+  const passed = right >= PASS;
+  if (passed) climb.top = Math.max(climb.top, n);
+  climb.last = { n, right, passed };
+  climb.now = null;
 }
 
 /** @returns 저장 성공 여부 (사생활 보호 모드 등에서는 실패할 수 있다) */

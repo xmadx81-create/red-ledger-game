@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { SETS, DAYS, setFor } from '../game/content.js';
 import { score, settle, winnerOf, withKarma, clampKarma, VERDICTS, POT, talkTopic } from '../game/rules.js';
 import { encode, decode, matchId } from '../game/link.js';
-import { load, recordMatch, finishPlay, roleIn } from '../game/store.js';
+import { load, recordMatch, finishPlay, roleIn, answerStair } from '../game/store.js';
+import { STAIRS, PER_STAIR, PASS } from '../game/stairs.js';
 
 const right = SETS[0].quiz.map((x) => x.answer);
 const player = (u, over = {}) => ({ u, n: '가나', m: 'INFP', k: 0, l: '', a: right, t: [10, 10, 10], p: 2, ...over });
@@ -178,4 +179,28 @@ test('MBTI: 다른 성향이 있으면 그 주제를 고르고, 비공개면 만
   assert.equal(talkTopic('INFP', 'ENFP', 4).letters, 'E·I');
   assert.ok(talkTopic('INFP', 'INFP', 4).text);
   assert.equal(talkTopic('', 'ENFP', 4), null);
+});
+
+test('계단: 계단마다 겹치지 않는 열 문제가 있고 작품·기록물이 셋씩 들어간다', () => {
+  assert.equal(STAIRS.length % 10, 0);
+  const all = STAIRS.flatMap((s) => s.quiz);
+  assert.equal(new Set(all.map((q) => q.text)).size, all.length);
+  for (const s of STAIRS) {
+    assert.equal(s.quiz.length, PER_STAIR);
+    assert.equal(s.quiz.filter((q) => q.work).length, 3);
+    for (const q of s.quiz) assert.equal(new Set(q.options).size, 4, q.text);
+  }
+  for (const n of [0, 1, 2, 3]) assert.ok(all.filter((q) => q.answer === n).length <= all.length * 0.3);
+});
+
+test('계단: 일곱 개를 맞혀야 오르고, 못 오르면 같은 계단에 남는다', () => {
+  const state = load(memory());
+  const climb = (right) => {
+    state.climb.now = { n: state.climb.top + 1, a: [] };
+    for (const [i, q] of STAIRS[state.climb.top].quiz.entries()) answerStair(state, i < right ? q.answer : (q.answer + 1) % 4);
+  };
+  climb(PASS - 1);
+  assert.deepEqual([state.climb.top, state.climb.last.right, state.climb.last.passed], [0, 6, false]);
+  climb(PASS);
+  assert.deepEqual([state.climb.top, state.climb.last.right, state.climb.now], [1, 7, null]);
 });

@@ -1,7 +1,8 @@
 import { setFor } from './content.js';
 import { VERDICTS, AXES, POT, QUIZ_SECONDS, PUZZLE_SECONDS, score, winnerOf, settle, withKarma, talkTopic, countSame, isMbti } from './rules.js';
 import { encode, decode, matchId, cleanText, NAME_MAX, NOTE_MAX } from './link.js';
-import { load, save, newId, finishPlay, roleIn, recordMatch } from './store.js';
+import { load, save, newId, finishPlay, roleIn, recordMatch, answerStair } from './store.js';
+import { STAIRS, GOAL, PER_STAIR, PASS } from './stairs.js';
 import { person, coin, spot, rain } from './art.js';
 
 const app = document.getElementById('app');
@@ -99,14 +100,22 @@ function home() {
   const { me } = state;
   const day = today();
   const play = state.plays[day];
-  const cta = !play
-    ? `<button class="main" data-act="start">${state.drafts[day] ? '이어서 하기' : '들어가기'}</button><p class="sub center">${setFor(day).era ? `오늘의 역사: ${setFor(day).era}` : '질문 셋, 수수께끼 하나. 5분이면 끝나요'}</p>`
-    : `<button class="main" data-act="start">친구에게 도전장 보내기</button><p class="sub center">오늘 점수 ${score(day, play)}점</p>`;
+  const { climb } = state;
+  const next = STAIRS[climb.top];
+  const duel = play ? '친구에게 도전장 보내기' : state.drafts[day] ? '친구 대결 이어서 하기' : '오늘의 친구 대결';
+  const cta = `<p class="climbed"><b>${climb.top}</b> / ${GOAL}계단</p>
+    ${next ? `<button class="main" data-act="climb">${climb.now ? '이어서 오르기' : `${climb.top + 1}계단 오르기`}</button><p class="sub center">${next.era} · ${next.level}</p>`
+    : `<p class="paper">지금 열린 ${STAIRS.length}계단을 모두 올랐어요. 다음 계단은 준비하고 있어요.</p>`}
+    <button class="second" data-act="start">${duel}</button><p class="sub center">${play ? `오늘 점수 ${score(day, play)}점` : setFor(day).era ? `오늘의 역사: ${setFor(day).era}` : '질문 셋, 수수께끼 하나'}</p>`;
   const recent = Object.entries(state.matches).sort((x, y) => y[1].at - x[1].at).slice(0, 10);
   show(`<div class="hero"><canvas width="195" height="270" aria-hidden="true"></canvas><h1>오늘<br>한 판</h1><p class="motto">역사를 잊은 민족에게<br>미래는 없다</p></div>
-    ${me.n ? `<button class="me" data-act="profile" aria-label="${h(me.n)}, 내 정보 수정">${person(me.m, 'i')}<span>${h(me.n)}</span><span>${me.coins}냥</span><span>${me.streak}일째</span></button>${karmaBar(me.karma)}` : '<p class="tagline">이긴 자가 나눈다. 나눈 대로 돌아온다.</p>'}
+    ${me.n ? `<button class="me" data-act="profile" aria-label="${h(me.n)}, 내 정보 수정">${person(me.m, 'i')}<span>${h(me.n)}</span><span>${me.coins}냥</span><span>${me.streak}일째</span></button>${karmaBar(me.karma)}` : ''}
     ${cta}
-    <details><summary>뿌린 대로 거두는 규칙</summary>
+    <details><summary>천 계단 규칙</summary>
+      <p>계단마다 ${PER_STAIR}문제예요. <b>${PASS}문제 이상 맞히면 한 계단 올라요.</b> 시간제한은 없고, 못 오르면 몇 번이든 다시 풀 수 있어요.</p>
+      <p>정답은 알려 주지 않아요. 맞힌 수와 틀린 수만 나와요. 궁금하면 직접 찾아보고 다시 도전하세요.</p>
+    </details>
+    <details><summary>친구 대결 규칙</summary>
       <p>대결마다 엽전 ${POT}냥이 걸려요. <b>이긴 사람이 어떻게 나눌지 정해요.</b></p>
       <table><thead><tr><th>결정</th><th>승자 : 패자</th><th>승자의 업</th></tr></thead><tbody>
       ${Object.values(VERDICTS).map((v) => `<tr><td>${v.name}</td><td>${v.win} : ${v.lose}</td><td>${signed(v.karma)}</td></tr>`).join('')}</tbody></table>
@@ -117,11 +126,48 @@ function home() {
       const status = w !== 'tie' && !e.match.z ? (w === e.role ? '판결할 차례' : '판결 대기') : `+${settle(e.match)[e.role].coins}냥`;
       return `<li><button data-act="open" data-v="${mid}">${person(foe.m, 'i')}<span>${h(foe.n)}</span><span>${w === 'tie' ? '무승부' : w === e.role ? '승' : '패'}</span><span>${status}</span></button></li>`;
     }).join('')}</ul></section>` : ''}`, {
+    climb: stair,
     start() { withProfile(() => run(day, null)); },
     profile() { profile(home); },
     open(mid) { go(`#${encode(state.matches[mid].match)}`); },
   }, 'home');
   timer = rain(app.querySelector('canvas'));
+}
+
+/* ---------- 천 계단 ---------- */
+const lookUp = (items) => `<section><h2>궁금하면 찾아보세요</h2><ul class="look">${items.map((q) => `<li><a href="https://search.naver.com/search.naver?query=${encodeURIComponent(q.text.replace(/[〈〉《》?"]/g, ' ').trim())}" target="_blank" rel="noopener noreferrer">${h(q.text)}</a></li>`).join('')}</ul></section>`;
+
+function stair() {
+  const { climb } = state;
+  if (!STAIRS[climb.top]) return home();
+  climb.now ??= { n: climb.top + 1, a: [] };
+  const { n, a } = climb.now;
+  const { era, level, quiz: items } = STAIRS[n - 1];
+  const i = a.length;
+  return show(`<div class="play"><div class="track"><span>${n}계단</span><i class="ten" role="img" aria-label="${PER_STAIR}문제 중 ${i + 1}번째">${items.map((_, k) => `<b class="${k < i ? 'on' : k === i ? 'now' : ''}"></b>`).join('')}</i></div>
+    <div class="host"></div><div class="talk"><p>${era} · ${items[i].work ? '작품과 기록' : level}</p><h1>${h(items[i].text)}</h1></div>${optionButtons(items[i].options)}
+    <button class="text" data-act="home">쉬었다 하기</button></div>`, {
+    pick(v) {
+      answerStair(state, Number(v));
+      persist();
+      if (climb.now) stair(); else stairResult();
+    },
+    home: goHome,
+  }, 'host');
+}
+
+function stairResult() {
+  const { climb } = state;
+  const { n, right, passed } = climb.last;
+  const from = Math.floor((n - 1) / 10) * 10;
+  const at = passed ? n : n - 1;
+  const more = STAIRS[climb.top];
+  show(`<h1 class="center">${passed ? `${n}계단에 올랐어요` : '아직 오르지 못했어요'}</h1>
+    <div class="steps" role="img" aria-label="${GOAL}계단 중 ${climb.top}계단">${Array.from({ length: 10 }, (_, k) => `<i class="${from + k + 1 <= at ? 'on' : ''}" style="height:${20 + k * 14}px">${from + k + 1 === at ? person(state.me.m, 'i') : ''}</i>`).join('')}</div>
+    <div class="paper tally"><strong>${right * 10}점</strong><p>정답 ${right}개 <span>오답 ${PER_STAIR - right}개</span></p></div>
+    <p class="center">${passed ? `${GOAL}계단까지 ${GOAL - climb.top}계단 남았어요.` : `${PASS}개를 맞히면 올라가요. 찾아보고 다시 도전하세요.`}</p>
+    ${more ? `<button class="main" data-act="go">${passed ? `${climb.top + 1}계단 오르기` : '다시 도전하기'}</button>` : `<p class="paper">지금 열린 ${STAIRS.length}계단을 모두 올랐어요. 다음 계단은 준비하고 있어요.</p>`}
+    ${lookUp(STAIRS[n - 1].quiz)}${back}`, { go: stair, home: goHome });
 }
 
 /* ---------- 문제 풀이 ---------- */
@@ -174,11 +220,8 @@ function quiz(day, draft, next) {
     const s = v < 0 ? 0 : left();
     draft.a.push(v); draft.t.push(s); draft.until = 0;
     persist();
-    const good = v === item.answer;
-    app.querySelectorAll('.options button').forEach((b, n) => {
-      if (n === item.answer) b.classList.add('right'); else if (n === v) b.classList.add('wrong');
-    });
-    reveal(good, good ? `+${100 + s * 2}점` : v < 0 ? '시간이 다 됐어요.' : '아쉬워요.', item.why, next);
+    if (v < 0) toast('시간이 다 됐어요.');
+    next();
   };
   show(`<div class="play">${track(i, `질문 ${i + 1}`)}<div class="host"></div>${clock}<div class="talk"><p>${setFor(day).era ? `관장이 묻는 ${setFor(day).era}` : '관장'}</p><h1>${h(item.text)}</h1></div>${optionButtons(item.options)}</div>`, { pick: (v) => answer(Number(v)) }, 'host');
   let left = () => 0;
@@ -250,7 +293,7 @@ function sent(day) {
     <p>친구가 같은 문제를 풀고, 내 답과 MBTI를 맞힐 거예요. 여러 명에게 보내도 돼요.</p>
     <button class="main" data-act="share">도전장 보내기</button>
     <p class="sub">링크에는 별명, MBTI, 답변, 점수가 담겨요. 링크를 가진 사람은 볼 수 있으니 아는 사람에게만 보내세요.</p>
-    ${solutions(day)}${back}`, {
+    ${solutions(day, play)}${back}`, {
     share() { share(`${state.me.n}의 도전장! 나를 이기고 내 마음도 맞혀 봐.`, play.sent); }, home: goHome,
   }, 'gate');
 }
@@ -292,9 +335,10 @@ function invited(ch) {
 }
 
 /* ---------- 결과와 보상 ---------- */
-const solutions = (day) => {
+const solutions = (day, play) => {
   const s = setFor(day);
-  return `<details><summary>정답과 풀이</summary><ol>${s.quiz.map((x) => `<li>${h(x.text)} <b>${h(x.options[x.answer])}</b></li>`).join('')}<li>${h(s.puzzle.title)}: ${h(s.puzzle.why)}</li></ol></details>`;
+  const right = play ? s.quiz.filter((q, i) => q.answer === play.a[i]).length : 0;
+  return `${play ? `<p class="center">역사 퀴즈 정답 ${right}개, 오답 ${s.quiz.length - right}개</p>` : ''}${lookUp(s.quiz)}`;
 };
 
 function result(incoming) {
@@ -317,7 +361,7 @@ function result(incoming) {
     ${role ? '' : claim()}
     ${settled ? settledView() : deciding ? chooser() : waiting()}
     ${mindView()}
-    ${solutions(match.d)}
+    ${solutions(match.d, match[role])}
     ${role ? `<button class="second" data-act="again">새 도전장 보내기</button>` : ''}${back}`, {
     home: goHome,
     again() { history.pushState(null, '', location.pathname + location.search); withProfile(() => run(today(), null)); },
