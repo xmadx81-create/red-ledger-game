@@ -115,3 +115,6 @@ blockquote { margin: 18px 0 0; } blockquote::before { content: "“"; } blockquo
 /* 답을 고르면 바로 다음 질문이 나오므로, 두 번 눌러 다음 답까지 고르지 않게 잠깐 막는다. */
 .options { animation: arm .3s !important; }
 @keyframes arm { from, 99% { pointer-events: none; } }
+
+/* 앱 추가, 공유 */
+.duo { display: flex; gap: 14px; margin: 16px 2px; } .duo button { flex: 1; min-height: 48px; padding: 8px; background: var(--wall); box-shadow: 0 -2px var(--slate), 0 2px var(--slate), -2px 0 var(--slate), 2px 0 var(--slate); } .duo button:active { background: var(--slate); }

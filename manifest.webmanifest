@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "오늘 한 판",
+  "short_name": "오늘 한 판",
+  "description": "천 계단을 오르는 역사 퀴즈와 친구 대결",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#08090d",
+  "theme_color": "#08090d",
+  "categories": ["games", "education"],
+  "icons": [
+    { "src": "game/img/app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "game/img/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "game/img/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

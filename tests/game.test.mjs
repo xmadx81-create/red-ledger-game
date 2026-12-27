@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import { SETS, DAYS, setFor } from '../game/content.js';
 import { score, settle, winnerOf, withKarma, clampKarma, VERDICTS, POT, talkTopic } from '../game/rules.js';
 import { encode, decode, matchId } from '../game/link.js';
@@ -225,4 +226,13 @@ test('합치기: 두 기기의 기록이 모두 남고, 같은 대결의 돈은 
   assert.equal(roleIn(m, match({ A: player('cccccc') })), 'A');
   assert.deepEqual(merge(m, b), m);
   assert.deepEqual(merge(m, load(memory())).me, m.me);
+});
+
+test('앱: 인터넷 없이 여는 파일 목록과 아이콘이 실제 파일과 같다', () => {
+  const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  const files = readdirSync(new URL('../game/', import.meta.url), { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile() && !f.name.endsWith('.md')).map((f) => `${f.parentPath}/${f.name}`.replace(/^.*\/game\//, 'game/').replace(/\/+/g, '/'));
+  const listed = [...read('sw.js').matchAll(/^ {2}'(game\/[^']+)',$/gm)].map((m) => m[1]);
+  assert.deepEqual(listed.sort(), files.sort());
+  for (const icon of JSON.parse(read('manifest.webmanifest')).icons) assert.ok(files.includes(icon.src));
 });

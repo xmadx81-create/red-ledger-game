@@ -4,6 +4,7 @@ import { encode, decode, matchId, cleanText, NAME_MAX, NOTE_MAX } from './link.j
 import { load, save, fresh, newId, finishPlay, isMe, roleIn, recordMatch, answerStair } from './store.js';
 import { PROVIDERS, providers, loggedIn, login, finishLogin, sync, logout, deleteAccount } from './cloud.js';
 import { STAIRS, GOAL, PER_STAIR, PASS } from './stairs.js';
+import { isApp, install, howTo } from './install.js';
 import { person, coin, spot, rain } from './art.js';
 
 const app = document.getElementById('app');
@@ -67,7 +68,7 @@ const goHome = () => { history.pushState(null, '', location.pathname + location.
 const linkOf = (match) => `${location.origin}${location.pathname}#${encode(match)}`;
 
 async function share(text, match) {
-  const url = linkOf(match);
+  const url = match ? linkOf(match) : location.origin + location.pathname;
   if (navigator.share && matchMedia('(pointer: coarse)').matches) {
     try { await navigator.share({ text, url }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
@@ -143,6 +144,7 @@ function home() {
     ${me.n ? `<button class="me" data-act="profile" aria-label="${h(me.n)}, 내 정보 수정">${person(me, 'i')}<span>${h(me.n)}</span><span>${me.coins}냥</span><span>${me.streak}일째</span></button>${karmaBar(me.karma)}` : ''}
     ${cta}
     ${providers.length ? `<p class="center"><button class="text" data-act="account">${loggedIn() ? '기록 저장 중 · 계정 관리' : '로그인하고 기록 저장하기'}</button></p>` : ''}
+    <div class="duo">${isApp() ? '' : '<button data-act="install">홈 화면에 추가하기</button>'}<button data-act="invite">공유하기</button></div>
     <p class="sub center"><a href="game/privacy.html">개인정보 처리방침</a> · <a href="game/terms.html">이용약관</a></p>
     <details><summary>천 계단 규칙</summary>
       <p>계단마다 ${PER_STAIR}문제예요. <b>${PASS}문제 이상 맞히면 한 계단 올라요.</b> 시간제한은 없고, 못 오르면 몇 번이든 다시 풀 수 있어요.</p>
@@ -160,6 +162,8 @@ function home() {
       return `<li><button data-act="open" data-v="${mid}">${person(foe, 'i')}<span>${h(foe.n)}</span><span>${w === 'tie' ? '무승부' : w === e.role ? '승' : '패'}</span><span>${status}</span></button></li>`;
     }).join('')}</ul></section>` : ''}`, {
     account,
+    async install() { if (!(await install())) addHelp(); },
+    invite() { share('천 계단을 오르는 역사 퀴즈, 오늘 한 판! 몇 계단까지 오를 수 있어?'); },
     climb() { withLook(stair); },
     start() { withProfile(() => run(day, null)); },
     profile() { profile(home); },
@@ -167,6 +171,12 @@ function home() {
   }, 'home');
   timer = rain(app.querySelector('canvas'));
   if (postponed && loggedIn()) { postponed = false; backUp(true); }
+}
+
+function addHelp() {
+  const [why, ...steps] = howTo();
+  show(`<h1>홈 화면에 추가하기</h1><p>${why}</p><section class="paper"><ol>${steps.map((x) => `<li>${x}</li>`).join('')}</ol></section>
+    <p class="sub">이미 추가했다면 홈 화면이나 앱 목록에서 '오늘 한 판'을 찾아보세요.</p>${/iPhone|iPad|Macintosh/.test(navigator.userAgent) && providers.length ? '<p class="sub">추가한 앱은 기록이 따로 시작돼요. 먼저 로그인해 저장하고, 앱에서 다시 로그인하면 이어서 할 수 있어요.</p>' : ''}${back}`, { home: goHome });
 }
 
 /* ---------- 로그인 ---------- */
