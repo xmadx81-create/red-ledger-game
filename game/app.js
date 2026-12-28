@@ -201,7 +201,7 @@ function home() {
     : `<div class="next">${allClimbed()}</div>`}
     <button class="second" data-act="start">${duel}</button><p class="sub center">${play ? `오늘 점수 ${score(day, play)}점` : setFor(day).era ? `오늘의 역사: ${setFor(day).era}` : '질문 셋, 수수께끼 하나'}</p>`;
   const recent = Object.entries(state.matches).sort((x, y) => y[1].at - x[1].at).slice(0, 10);
-  show(`<div class="hero">${scene(me.o)}<canvas width="195" height="270" aria-hidden="true"></canvas><h1>오늘<br>한 판</h1><p class="motto">역사를 잊은 민족에게<br>미래는 없다</p></div>
+  show(`<div class="hero"><img class="place" src="game/img/${placeOf(me.o).file}.png" alt=""><canvas width="195" height="270" aria-hidden="true"></canvas><h1>오늘<br>한 판</h1><p class="motto">역사를 잊은 민족에게<br>미래는 없다</p></div>
     ${me.n ? `<button class="me" data-act="profile" aria-label="${h(me.n)}, 내 정보 수정">${person(me, 'i')}<span>${h(me.n)}</span><span>${me.coins}냥</span><span>${me.streak}일째</span></button>${karmaBar(me.karma)}` : ''}
     ${cta}
     <div class="duo"><button data-act="records">내 계단 기록</button>${providers.length ? '<button data-act="rank">전체 랭킹</button>' : ''}</div>
@@ -304,6 +304,12 @@ const lookUp = (items) => `<section><h2>궁금하면 찾아보세요</h2><ul cla
 const mixed = (options, i, tries) => { const by = (tries * (1 + (i % 3))) % 4; const all = options.map((o, k) => [o, k]); return [...all.slice(by), ...all.slice(0, by)]; };
 const mixedButtons = (options, i, tries) => `<div class="options">${mixed(options, i, tries).map(([o, k]) => `<button data-act="pick" data-v="${k}">${h(o)}</button>`).join('')}</div>`;
 
+const teachers = ['세종대왕', '정약용', '황희 정승', '신사임당'];
+function teacher(index) {
+  const id = index % teachers.length;
+  return `<div class="host teacher t${id}"><span>${teachers[id]}</span></div>`;
+}
+
 const allClimbed = () => `<p class="paper">지금 열린 ${state.climb.top}계단을 모두 올랐어요. 다음 계단은 준비하고 있어요.</p>`;
 /** 게임 파일에 없는 계단은 정답이 서버에만 있다. 새 계단이 열렸으면 첫 화면에 버튼을 보여 준다. */
 async function openMore() {
@@ -362,7 +368,7 @@ function play() {
   const i = a.length;
   if (i === PER_STAIR) return grade();
   return show(`<div class="play"><div class="track"><span>${n}계단${practice ? ' · 연습' : tries ? ` · ${tries + 1}번째` : ''}</span><i class="ten" role="img" aria-label="${PER_STAIR}문제 중 ${i + 1}번째">${items.map((_, k) => `<b class="${k < i ? 'on' : k === i ? 'now' : ''}"></b>`).join('')}</i></div>
-    <div class="host"></div><div class="talk"><p>${h(era)} · ${items[i].work ? '작품과 기록' : h(level)}</p><h1>${h(items[i].text)}</h1></div>${id ? optionButtons(items[i].options) : mixedButtons(items[i].options, i, tries)}
+    ${teacher((n - 1) * PER_STAIR + i + tries)}<div class="talk"><p>${h(era)} · ${items[i].work ? '작품과 기록' : h(level)}</p><h1>${h(items[i].text)}</h1></div>${id ? optionButtons(items[i].options) : mixedButtons(items[i].options, i, tries)}
     <button class="text" data-act="home">쉬었다 하기</button></div>`, {
     pick(v) {
       answerStair(state, Number(v));
@@ -403,7 +409,7 @@ function review() {
   const at = wrong.length - left.length;
   let busy = false;
   show(`<div class="play"><div class="track"><span>오답 체크</span><i class="ten" role="img" aria-label="틀린 ${wrong.length}문제 중 ${at + 1}번째">${wrong.map((_, k) => `<b class="${k < at ? 'on' : k === at ? 'now' : ''}"></b>`).join('')}</i></div>
-    <div class="host"></div><div class="talk"><p>${n}계단 · ${h(era)}</p><h1>${h(q.text)}</h1></div>${optionButtons(q.options)}
+    ${teacher((n - 1) * PER_STAIR + at + 2)}<div class="talk"><p>${n}계단 · ${h(era)}</p><h1>${h(q.text)}</h1></div>${optionButtons(q.options)}
     <p class="sub center">줄을 그은 답은 틀렸어요. 답을 찾아보세요.</p><button class="text" data-act="home">쉬었다 하기</button></div>`, {
     async pick(v, el) {
       if (busy) return;
@@ -446,7 +452,7 @@ function stairResult() {
   const more = STAIRS[climb.top] || (climb.last.more && climb.top === n);
   const gift = passed && !again && openedAt(n);
   show(`<h1 class="center">${passed ? `${n}계단에 올랐어요` : '아직 오르지 못했어요'}</h1>
-    <div class="steps" role="img" aria-label="${GOAL}계단 중 ${climb.top}계단">${Array.from({ length: 10 }, (_, k) => `<i class="${from + k + 1 <= at ? 'on' : ''}" style="height:${20 + k * 14}px">${from + k + 1 === at ? person(state.me, 'i') : ''}</i>`).join('')}</div>
+    <div class="steps" role="img" aria-label="${GOAL}계단 중 ${climb.top}계단">${scene(state.me.o)}${at === from ? `<i class="start">${person(state.me, 'full')}</i>` : ''}${Array.from({ length: 10 }, (_, k) => `<i class="${from + k + 1 <= at ? 'on' : ''}" style="height:${20 + k * 14}px">${from + k + 1 === at ? person(state.me, 'full') : ''}</i>`).join('')}</div>
     <div class="paper tally"><strong>${right * 10}점</strong><p>정답 ${right}개 <span>오답 ${PER_STAIR - right}개</span></p></div>
     <p class="center">${passed ? `${record?.once ? '한 번에 통과했어요! ' : record ? `${record.tries.length}번 만에 통과했어요. ` : ''}누적 ${sum.score.toLocaleString()}점${loggedIn() && !id ? ' (연습은 점수가 없어요)' : ''}` : left.length ? `${PASS * 10}점부터 올라가요. 틀린 문제의 답을 찾으면 다시 도전할 수 있어요.` : '오답 체크를 마쳤어요. 이제 다시 도전하세요.'}</p>
     ${fast ? '<p class="center sub">10초 안에 푼 도전은 랭킹에서 0점이에요.</p>' : ''}
@@ -613,7 +619,7 @@ function quiz(day, draft, next) {
     if (v < 0) toast('시간이 다 됐어요.');
     next();
   };
-  show(`<div class="play">${track(i, `질문 ${i + 1}`)}<div class="host"></div>${clock}<div class="talk"><p>${setFor(day).era ? `관장이 묻는 ${setFor(day).era}` : '관장'}</p><h1>${h(item.text)}</h1></div>${optionButtons(item.options)}</div>`, { pick: (v) => answer(Number(v)) }, 'host');
+  show(`<div class="play">${track(i, `질문 ${i + 1}`)}${teacher(i)}${clock}<div class="talk"><p>${setFor(day).era ? `${setFor(day).era}` : '오늘의 질문'}</p><h1>${h(item.text)}</h1></div>${optionButtons(item.options)}</div>`, { pick: (v) => answer(Number(v)) }, 'host');
   let left = () => 0;
   left = countdown(draft, QUIZ_SECONDS, () => answer(-1));
 }
