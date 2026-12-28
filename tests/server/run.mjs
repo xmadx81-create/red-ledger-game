@@ -4,13 +4,15 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { STAIRS } from '../../game/stairs.js';
+import { rowsOf } from '../../tools/questions.mjs';
 import { fresh, totals } from '../../game/store.js';
 
 if (/supabase/.test(process.env.PGHOST ?? 'supabase')) throw new Error('PGHOST에 시험용 데이터베이스를 적어 주세요.');
 const psql = (input) => execFileSync('psql', ['-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1'], { input, stdio: ['pipe', 'pipe', 'pipe'] }).toString().trim();
 const here = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
 if (psql("select to_regclass('auth.users') is null") === 't') psql(here('stub.sql'));
-const setup = () => { psql(here('../../supabase/setup.sql')); psql(execFileSync('node', ['tools/make_questions.mjs']).toString()); };
+const setup = () => { psql(here('../../supabase/setup.sql')); psql(execFileSync('node', ['tools/make_questions.mjs', 'game/stairs.js', 'tests/server/topic.mjs']).toString()); };
+psql('drop schema if exists quiz cascade'); // 앞서 멈춘 검사가 남긴 것을 비운다
 setup();
 psql('truncate auth.users cascade');
 
@@ -27,9 +29,9 @@ const user = (i, me = {}) => {
   return id(i);
 };
 const put = (u, patch) => { const s = fresh(); Object.assign(s.me, { n: '사람', c: 'w', rank: 1 }, patch.me); as(u, `update public.records set data = $j$${JSON.stringify({ ...s, ...patch, me: s.me })}$j$`); };
-const answers = new Map(STAIRS.flatMap((s) => s.quiz).map((q) => [q.text, q.options[q.answer]]));
+const answers = new Map([...STAIRS.flatMap((s) => s.quiz).map((q) => [q.text, q.options[q.answer]]), ...rowsOf(await import('./topic.mjs')).map((q) => [q.text, q.options[0]])]);
 /** 앞에서부터 right개만 맞힌 답 */
-const picksFor = (sheet, right) => sheet.items.map((q, i) => { const k = q.options.indexOf(answers.get(q.text)); return i < right ? k : (k + 1) % 4; });
+const picksFor = (sheet, right) => (sheet.items ?? assert.fail(JSON.stringify(sheet))).map((q, i) => { const k = q.options.indexOf(answers.get(q.text)); return i < right ? k : (k + 1) % 4; });
 const age = (a, s = 60) => psql(`update quiz.attempts set opened = opened - interval '${s} seconds' where id = '${a}'`);
 const play = (u, n, right) => { const s = start(u, n); assert.equal(s.state, 'open', JSON.stringify(s)); age(s.id); return { s, r: submit(u, s.id, picksFor(s, right)) }; };
 const review = (u, s, left) => { for (const i of left) assert.equal(check(u, s.id, i, s.items[i].options.indexOf(answers.get(s.items[i].text))).good, true); };
@@ -38,7 +40,7 @@ const step = (name) => console.log('확인', name);
 
 // 권한
 const A = user(1); const B = user(2);
-for (const t of ['quiz.questions', 'quiz.attempts', 'quiz.stairs', 'public.ranks']) for (const u of [null, A]) denied(u, `select * from ${t}`);
+for (const t of ['quiz.questions', 'quiz.attempts', 'quiz.stairs', 'quiz.topics', 'quiz.scores', 'quiz.admins', 'public.ranks']) for (const u of [null, A]) denied(u, `select * from ${t}`);
 for (const f of ["quiz.top(gen_random_uuid())", 'quiz.me()', "quiz.rank(gen_random_uuid())"]) denied(A, `select ${f}`);
 for (const f of ['start_stair(1)', "submit_stair(gen_random_uuid(), '{0}')", 'check_answer(gen_random_uuid(), 0, 0)', 'my_attempts()']) denied(null, `select public.${f}`);
 assert.throws(() => psql("set role authenticated; set request.uid = ''; select public.start_stair(1)"), /login required/);
@@ -110,6 +112,39 @@ for (const q of pulled) assert.deepEqual([q.length, q.filter((x) => x.work).leng
 assert.ok(new Set(pulled.map((q) => q.map((x) => x.text).join())).size > 1);
 psql('update quiz.questions set live = false where slot = 0 and stair = 2; delete from quiz.questions where slot >= 100');
 step('문제가 많으면 무작위로 낸다');
+
+// 분야: 단계는 골라서 시작하고, 난이도는 차례로 오른다. 점수는 분야별로도 센다
+assert.deepEqual(json(null, 'public.topics()').map((t) => [t.id, t.name, t.stages.map((g) => [g.name, g.stairs.length])]), [[9, '시험 분야', [['시험 1단계', 3], ['시험 2단계', 3]]]]);
+const D = user(7);
+assert.deepEqual([start(D, 9022).state, start(D, 9012).state, start(D, 9031).state, start(D, 1001).state], ['locked', 'locked', 'none', 'none']);
+play(D, 9021, 8); const d2 = play(D, 9022, 4); assert.equal(start(D, 9023).state, 'locked'); review(D, d2.s, d2.r.left); play(D, 9022, 9);
+assert.equal(d2.r.more, true); assert.equal(play(D, 9023, 7).r.more, false); play(D, 1, 10);
+assert.equal(json(D, 'public.my_attempts()').top, 1); assert.equal(as(null, 'select public.last_stair()'), '50');
+const place = (topic) => json(D, `(select json_agg(l) from public.leaderboard(${topic}) as l)`)?.find((x) => x.me);
+assert.deepEqual([0, 1, 9].map((x) => { const p = place(x); return [p.top, p.score, p.once]; }), [[4, 290, 3], [1, 100, 1], [3, 190, 2]]);
+assert.equal(json(D, `(select json_agg(l) from public.leaderboard(9) as l)`).length, 1);
+step('분야별로 오르고 순위를 따로 센다');
+
+// 운영자 현황판
+assert.throws(() => as(null, 'select public.dashboard()')); assert.throws(() => as(null, 'select public.is_admin()'));
+assert.equal(as(D, 'select public.is_admin()'), 'f'); assert.equal(as(D, 'select public.dashboard() is null'), 't');
+psql(`insert into quiz.admins values ('${D}')`); assert.equal(as(D, 'select public.is_admin()'), 't'); assert.equal(as(A, 'select public.is_admin()'), 'f');
+const view = json(D, 'public.dashboard()');
+assert.equal(view.users, Number(psql('select count(*) from auth.users'))); assert.equal(view.tries, Number(psql('select count(*) from quiz.attempts where closed is not null')));
+assert.equal(view.days.length, 14); assert.equal(view.days[0][3], view.triesToday); assert.equal(view.log.length, Math.min(50, view.tries)); assert.equal(view.people.length, Math.min(50, view.users));
+assert.equal(new RegExp(`${A}|${D}|@`).test(JSON.stringify(view)), false);
+psql(`delete from quiz.admins`);
+step('운영자로 정한 계정만 현황을 보고, 이메일과 이용자 번호는 나오지 않는다');
+
+// 문제를 바꾸면 풀던 도전은 사라지고, 받은 점수는 남는다
+psql('update quiz.questions set live = true');
+const E = user(8);
+play(E, 1, 9); const e2 = play(E, 2, 4); const e9 = start(E, 9021); const kept = rank(E);
+psql("update quiz.questions set text = text || '(옛 문제)' where stair in (2, 9021)"); setup();
+assert.equal(submit(E, e9.id, picksFor(e9, 10)).state, 'gone'); assert.equal(check(E, e2.s.id, 0, 0).state, 'gone');
+assert.equal(start(E, 2).state, 'open'); assert.equal(rank(E), kept);
+psql('update quiz.questions set live = false where slot = 0 and stair = 2');
+step('문제를 바꿔도 받은 점수는 남고, 풀던 도전만 새로 시작한다');
 
 // 순위 공개와 빠지기
 const board = (u) => json(u, "coalesce((select json_agg(l) from public.leaderboard() as l), '[]')");

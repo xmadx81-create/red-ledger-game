@@ -2,7 +2,7 @@
 create role anon;
 create role authenticated;
 create schema auth;
-create table auth.users (id uuid primary key);
+create table auth.users (id uuid primary key, email text, created_at timestamptz default now(), last_sign_in_at timestamptz);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.uid', true), '')::uuid $$;
 grant usage on schema auth to anon, authenticated;
 alter default privileges in schema public grant all on tables to anon, authenticated;

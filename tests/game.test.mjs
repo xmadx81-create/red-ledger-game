@@ -5,7 +5,7 @@ import { SETS, DAYS, setFor } from '../game/content.js';
 import { score, settle, winnerOf, withKarma, clampKarma, VERDICTS, POT, talkTopic } from '../game/rules.js';
 import { encode, decode, matchId } from '../game/link.js';
 import { load, recordMatch, finishPlay, roleIn, answerStair, gradeStair, useServerLog, mustReview, recordOf, totals, merge } from '../game/store.js';
-import { STAIRS, PER_STAIR, PASS } from '../game/stairs.js';
+import { STAIRS, PER_STAIR, PASS, tierOf } from '../game/stairs.js';
 import { PARTS, UNLOCKS, optionsOf, isOpen, cleanWear, readWear, nameOf } from '../game/wear.js';
 
 const right = SETS[0].quiz.map((x) => x.answer);
@@ -302,4 +302,17 @@ test('앱: 인터넷 없이 여는 파일 목록과 아이콘이 실제 파일�
   const listed = [...read('sw.js').matchAll(/^ {2}'(game\/[^']+)',$/gm)].map((m) => m[1]);
   assert.deepEqual(listed.sort(), files.sort());
   for (const icon of JSON.parse(read('manifest.webmanifest')).icons) assert.ok(files.includes(icon.src));
+});
+
+test('예전 저장 기록에 없던 항목은 기본값으로 채운다', () => {
+  const saved = { me: { u: 'abcdefg' }, climb: { top: 5, now: null, last: null } };
+  const state = load({ getItem: () => JSON.stringify(saved) });
+  assert.deepEqual(state.climb, { top: 5, now: null, last: null, held: {}, at: 0 });
+});
+
+test('계단: 위로 갈수록 어려운 구간이고, 다섯 시대가 차례로 나온다', () => {
+  assert.deepEqual([1, 10, 11, 30, 31, 50, 51, 71, 101, 201, 501, 701, 901, 1000].map((n) => tierOf(n)[1]),
+    ['몸풀기', '몸풀기', '할 만함', '할 만함', '아직 괜찮음', '아직 괜찮음', '좀 어려움', '오~', '뭐고 이게?', '학사', '석사', '박사', '신의 경지', '신의 경지']);
+  STAIRS.forEach((s, i) => assert.equal(s.level, tierOf(i + 1)[1]));
+  for (let i = 0; i < STAIRS.length; i += 5) assert.equal(new Set(STAIRS.slice(i, i + 5).map((s) => s.era)).size, 5);
 });

@@ -9,7 +9,21 @@ import { place } from './mix.js';
 export const GOAL = 1000;
 export const PER_STAIR = 10;
 export const PASS = 7;
-export const LEVELS = [{ name: '쉬움', stairs: 4 }, { name: '보통', stairs: 3 }, { name: '어려움', stairs: 3 }];
+/** 계단이 높을수록 어려워진다. [이 구간의 마지막 계단, 이름]. 문제를 새로 낼 때의 난이도 기준이기도 하다. */
+export const TIERS = [
+  [10, '몸풀기'],
+  [30, '할 만함'],
+  [50, '아직 괜찮음'],
+  [70, '좀 어려움'],
+  [100, '오~'],
+  [200, '뭐고 이게?'],
+  [500, '학사'],
+  [700, '석사'],
+  [900, '박사'],
+  [1000, '신의 경지'],
+];
+export const tierOf = (n) => TIERS.find(([last]) => n <= last) ?? TIERS.at(-1);
+const LEVELS = [4, 3, 3]; // 시대마다 쉬운 문제 4묶음, 보통 3묶음, 어려운 문제 3묶음
 
 const SECTIONS = [
   { era: '고대', history: [`
@@ -433,27 +447,55 @@ const SECTIONS = [
 
 const lines = (text) => text.trim().split('\n').map((l) => l.split(' | '));
 
-function build() {
-  const all = [];
-  SECTIONS.forEach(({ era, history, media }, s) => {
-    LEVELS.forEach(({ name, stairs }, level) => {
-      const daily = HISTORY.slice(s * 10, s * 10 + 10).map(([, text]) => lines(text)[level]);
-      const past = [...daily, ...lines(history[level])];
-      const works = lines(media[level]);
-      for (let k = 0; k < stairs; k++) {
-        // 기존 문제와 새 문제가 한 계단에 고루 들어가게 stairs칸씩 건너뛰며 고른다.
-        const pick = (list) => list.filter((_, i) => i % stairs === k);
-        const [p, w] = [pick(past), pick(works)];
-        const mixed = [p[0], p[1], w[0], p[2], p[3], w[1], p[4], p[5], w[2], p[6]];
-        const base = all.length * PER_STAIR;
-        all.push({
-          era, level: name,
-          quiz: mixed.map(([text, right, a, b, c], i) => ({ text, work: i === 2 || i === 5 || i === 8, ...place(right, [a, b, c], base + i, 900) })),
-        });
-      }
+/**
+ * 시대마다 100문제를 쉬운 순서로 스무 개씩 다섯 묶음(1~10, 11~20, …, 41~50계단)으로 나눈다.
+ * 숫자는 "묶음.자리"이고, 묶음 0~3은 쉬움, 4~6은 보통, 7~9는 어려움이다.
+ * first: 쉬움에서 1~10계단에 낼 문제(나머지는 11~20). late: 보통에서 31~40계단으로 미룰 문제(나머지는 21~30).
+ * soon: 어려움에서 31~40계단에 낼 문제(나머지는 41~50). 묶음마다 역사 14개와 작품·기록물 6개를 지킨다.
+ */
+const EASE = [
+  { first: '0.0 0.1 0.4 0.6 1.0 1.3 1.4 1.6 1.7 2.0 2.4 2.6 2.7 3.1 0.2 0.5 1.2 1.8 2.5 3.2', late: '4.7 5.4 5.6 5.9 6.0 6.6 6.9 4.5 5.8 6.8', soon: '7.0 7.1 7.6 8.0 8.1 9.0 9.1 7.2 9.5 9.8' },
+  { first: '0.0 0.1 0.3 0.6 0.7 1.0 1.1 1.4 1.7 2.7 3.0 3.3 3.4 3.6 0.2 0.8 1.2 2.2 3.2 3.5', late: '4.6 5.4 5.6 5.9 6.4 6.7 6.9 5.5 5.8 6.8', soon: '7.1 7.3 8.0 8.1 8.3 9.0 9.7 7.5 8.8 9.8' },
+  { first: '0.0 0.1 0.3 0.4 1.0 1.1 1.3 1.9 2.0 2.3 2.6 2.7 3.1 3.7 0.2 1.2 1.5 1.8 3.2 3.5', late: '4.6 4.7 5.6 5.7 5.9 6.4 6.7 5.5 5.8 6.5', soon: '7.0 7.3 7.4 8.0 8.1 8.3 9.0 7.8 9.5 9.8' },
+  { first: '0.0 0.1 0.3 0.4 0.7 1.0 1.1 1.7 2.0 2.1 2.9 3.3 3.6 3.7 0.2 0.8 1.2 2.2 3.5 3.8', late: '4.9 5.0 5.1 5.9 6.1 6.3 6.6 4.5 5.8 6.5', soon: '7.6 7.9 8.0 8.7 8.9 9.6 9.7 7.2 9.5 9.8' },
+  { first: '0.3 0.4 0.7 1.1 1.6 1.7 2.3 2.7 2.9 3.0 3.1 3.3 3.4 3.6 0.2 1.2 1.5 2.5 3.2 3.8', late: '4.6 4.9 5.0 5.6 6.0 6.4 6.7 5.5 5.8 6.8', soon: '7.3 7.6 7.9 8.4 8.6 9.4 9.9 7.2 8.5 9.2' },
+];
+/** 한 묶음 안에서 시대가 나오는 순서. 생활 문화처럼 친숙한 것부터 낸다. */
+const TURN = [3, 0, 1, 2, 4];
+
+/** 시대별 문제 묶음 열 개. 묶음마다 2, 5, 8번 자리가 작품·기록물이다. */
+function packs({ history, media }, s) {
+  return LEVELS.flatMap((count, level) => {
+    const daily = HISTORY.slice(s * 10, s * 10 + 10).map(([, text]) => lines(text)[level]);
+    const past = [...daily, ...lines(history[level])];
+    const works = lines(media[level]);
+    return Array.from({ length: count }, (_, k) => {
+      const pick = (list) => list.filter((_, i) => i % count === k);
+      const [p, w] = [pick(past), pick(works)];
+      return [p[0], p[1], w[0], p[2], p[3], w[1], p[4], p[5], w[2], p[6]];
     });
   });
-  return all;
+}
+
+function build() {
+  const bands = SECTIONS.map((section, s) => {
+    const all = packs(section, s).flatMap((pack, j) => pack.map(([text, right, a, b, c], i) => ({
+      id: `${j}.${i}`, j, text, work: i % 3 === 2, ...place(right, [a, b, c], (s * 10 + j) * PER_STAIR + i, 900),
+    })));
+    const [first, late, soon] = ['first', 'late', 'soon'].map((key) => new Set(EASE[s][key].split(' ')));
+    const band = ({ id, j }) => (j < 4 ? (first.has(id) ? 0 : 1) : j < 7 ? (late.has(id) ? 3 : 2) : soon.has(id) ? 3 : 4);
+    return [0, 1, 2, 3, 4].map((b) => all.filter((q) => band(q) === b));
+  });
+  return Array.from({ length: SECTIONS.length * 10 }, (_, n) => {
+    const s = TURN[n % 5];
+    const half = Math.floor((n % 10) / 5);
+    const mine = (work) => bands[s][Math.floor(n / 10)].filter((q) => q.work === work).filter((_, i) => i % 2 === half);
+    const [p, w] = [mine(false), mine(true)];
+    return {
+      era: SECTIONS[s].era, level: tierOf(n + 1)[1],
+      quiz: [p[0], p[1], w[0], p[2], p[3], w[1], p[4], p[5], w[2], p[6]].map(({ text, work, options, answer }) => ({ text, work, options, answer })),
+    };
+  });
 }
 
 /** 열린 계단. STAIRS[0]이 1계단이다. */

@@ -12,8 +12,9 @@ export const fresh = () => ({
   ids: [],
   me: { u: newId(), n: '', c: '', o: PLAIN, m: '', karma: 0, last: '', coins: 0, streak: 0, lastDay: -1, rank: 0, at: 0 },
   // top: 오른 계단 수, now: 풀고 있는 계단, last: 방금 끝낸 계단의 결과 (a: 고른 답, left: 아직 오답 체크를 하지 않은 문제)
+  // held: 다른 계단을 푸느라 잠시 멈춘 계단 {계단: now}
   // now와 last에 id가 있으면 서버가 채점하는 도전이고, items에 받은 문제가 있다.
-  climb: { top: 0, now: null, last: null, at: 0 },
+  climb: { top: 0, now: null, last: null, held: {}, at: 0 },
   log: [],
   plays: {}, drafts: {}, guesses: {}, matches: {}, claims: {},
 });
@@ -21,7 +22,7 @@ export const fresh = () => ({
 export function load(storage) {
   try {
     const saved = JSON.parse(storage.getItem(KEY));
-    if (saved?.me?.u) return { ...fresh(), ...saved, me: { ...fresh().me, ...saved.me, o: cleanWear(saved.me.o) } };
+    if (saved?.me?.u) return { ...fresh(), ...saved, me: { ...fresh().me, ...saved.me, o: cleanWear(saved.me.o) }, climb: { ...fresh().climb, ...saved.climb } };
   } catch { /* 저장값이 없거나 손상됨: 새로 시작 */ }
   return fresh();
 }
@@ -42,13 +43,18 @@ export function answerStair(state, pick) {
   state.log.push([n, right, climb.at]);
 }
 
+/** 분야: 1~1000계단은 한국사(1), 그 밖은 계단 번호의 천 자리 (supabase/setup.sql의 quiz.topic_of) */
+export const topicOf = (n) => (n <= 1000 ? 1 : Math.floor(n / 1000));
+/** 한 분야의 도전 기록만 */
+export const logOf = (state, topic) => ({ log: state.log.filter((x) => topicOf(x[0]) === topic) });
+
 /** 서버의 채점 결과를 적는다. */
 export function gradeStair(state, { n, right, left, a, at, fair, more }) {
   const { climb } = state;
-  const { id, items, era } = climb.now;
+  const { id, items, era, level } = climb.now;
   const passed = right >= PASS;
-  climb.last = { id, items, era, n, right, passed, a, left, wrong: [...left], more, again: n <= climb.top };
-  if (passed) climb.top = Math.max(climb.top, n);
+  climb.last = { id, items, era, level, n, right, passed, a, left, wrong: [...left], more, again: topicOf(n) === 1 && n <= climb.top };
+  if (passed && topicOf(n) === 1) climb.top = Math.max(climb.top, n);
   climb.now = null;
   climb.at = Date.now();
   state.log = joinLogs(state.log, [[n, right, at, fair ? 1 : 2]]);
