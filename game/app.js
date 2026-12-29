@@ -673,7 +673,7 @@ async function ranking(topic = 0) {
     ${s ? `<p class="rival">${h(chase(s, name))}</p><div class="duo"><button data-act="climb">계단 오르기</button><button data-act="boast">순위 자랑하기</button></div>` : joined() ? `<p>${topic ? '이 분야에서 통과한 계단이 아직 없어요.' : '내 순위를 아직 올리지 못했어요. 잠시 뒤 다시 열어 주세요.'}</p>` : join}
     ${unscored > 0 ? `<p class="sub">점수가 없는 계단이 ${unscored}개 있어요. 서버가 채점한 계단만 점수가 돼요.</p><button class="text" data-act="records">내 계단 기록에서 점수 받기</button>` : ''}
     ${rows.length ? `<p class="sub">${rows[0].people.toLocaleString()}명이 겨루고 있어요</p><ol class="board">${rows.map(line).join('')}</ol>` : '<p>아직 아무도 없어요. 첫 번째 자리를 차지해 보세요.</p>'}
-    <p class="sub">통과한 계단의 첫 도전 점수를 더해 순위를 정해요. 같으면 한 번에 통과한 계단이 많은 사람, 도전 횟수가 적은 사람이 앞서요.</p>
+    <p class="sub">서버가 채점한 계단의 첫 도전 점수를 더해 순위를 정해요. 같으면 한 번에 통과한 계단이 많은 사람, 도전 횟수가 적은 사람이 앞서요.</p>
     ${joined() ? '<button class="text" data-act="leave">랭킹에서 빠지기</button><br>' : ''}${back}`, {
     account,
     join() { withProfile(() => enter(1)); },

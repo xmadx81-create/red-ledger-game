@@ -274,6 +274,7 @@ as $$
     order by a.stair, a.closed
   ) as f where f.best >= 7;
 $$;
+-- top은 오른 계단 수로, 화면에 보여 주기만 한다(1~50계단은 휴대폰 기록도 인정). 순위는 서버가 채점한 점수로만 정한다.
 create or replace function quiz.rank(u uuid) returns void
 language plpgsql set search_path = ''
 as $$
@@ -287,14 +288,19 @@ begin
   insert into public.ranks as r (user_id, name, look, top, score, once, tries)
   select u, left(me ->> 'n', 12),
     jsonb_build_object('c', left(me ->> 'c', 1), 'o', case when length(me ->> 'o') < 60 then me -> 'o' end),
-    count(*), coalesce(sum(f.points), 0), count(*) filter (where f.points >= 70), coalesce(sum(f.tries), 0)
+    quiz.top(u) + count(*) filter (where f.stair > 1000), coalesce(sum(f.points), 0), count(*) filter (where f.points >= 70), coalesce(sum(f.tries), 0)
   from quiz.firsts(u) as f
   on conflict (user_id) do update set name = excluded.name, look = excluded.look, top = excluded.top,
     score = excluded.score, once = excluded.once, tries = excluded.tries,
     since = case when r.score = excluded.score then r.since else now() end;
   insert into quiz.scores as r (user_id, topic, top, score, once, tries)
-  select u, quiz.topic_of(f.stair), count(*), sum(f.points), count(*) filter (where f.points >= 70), sum(f.tries)
-  from quiz.firsts(u) as f group by quiz.topic_of(f.stair)
+  select u, g.topic, case when g.topic = 1 then quiz.top(u) else g.passed end, g.score, g.once, g.tries from (
+    select 1 as topic, count(*) as passed, coalesce(sum(f.points), 0) as score, count(*) filter (where f.points >= 70) as once, coalesce(sum(f.tries), 0) as tries
+    from quiz.firsts(u) as f where f.stair <= 1000
+    union all
+    select quiz.topic_of(f.stair), count(*), sum(f.points), count(*) filter (where f.points >= 70), sum(f.tries)
+    from quiz.firsts(u) as f where f.stair > 1000 group by quiz.topic_of(f.stair)
+  ) as g where g.topic > 1 or quiz.top(u) > 0
   on conflict (user_id, topic) do update set top = excluded.top, score = excluded.score, once = excluded.once, tries = excluded.tries,
     since = case when r.score = excluded.score then r.since else now() end;
 exception when others then

@@ -81,7 +81,7 @@ step('오답 체크를 마쳐야 재도전하고, 점수는 첫 도전으로 센
 
 // 기록을 고쳐서 보내기
 put(A, { climb: { top: 999 }, log: Array.from({ length: 50 }, (_, i) => [i + 1, 10, i, 1]) });
-assert.equal(rank(A), '1,60,0,2'); assert.equal(json(A, 'public.my_attempts()').top, 50); assert.equal(start(A, 52).state, 'none');
+assert.equal(rank(A), '50,60,0,2'); assert.equal(json(A, 'public.my_attempts()').top, 50); assert.equal(start(A, 52).state, 'none');
 for (const top of ['"x"', '-5', '1e99', 'null', '{}']) { as(A, `update public.records set data = jsonb_set(data, '{climb,top}', '${top}')`); assert.equal(json(A, 'public.my_attempts()').top, 1); }
 put(A, { me: { n: '가'.repeat(50), o: Array(500).fill(1) } });
 assert.equal(psql(`select concat(length(name), look ->> 'o' is null) from public.ranks where user_id = '${A}'`), '12t');
@@ -135,6 +135,14 @@ assert.equal(view.days.length, 14); assert.equal(view.days[0][3], view.triesToda
 assert.equal(new RegExp(`${A}|${D}|@`).test(JSON.stringify(view)), false);
 psql(`delete from quiz.admins`);
 step('운영자로 정한 계정만 현황을 보고, 이메일과 이용자 번호는 나오지 않는다');
+
+// 오른 계단과 점수: 휴대폰으로 오른 계단은 계단 수로만 보이고 순위에는 쓰이지 않는다
+const F = user(9); put(F, { climb: { top: 9 } }); const G = user(10);
+play(G, 1, 7);
+const seen = (u, topic) => { const x = json(u, `(select json_agg(l) from public.leaderboard(${topic}) as l)`).find((r) => r.me); return [x.top, x.score]; };
+assert.deepEqual([seen(F, 0), seen(F, 1), seen(G, 0)], [[9, 0], [9, 0], [1, 70]]);
+play(F, 9021, 8); assert.deepEqual([seen(F, 0), seen(F, 1), seen(F, 9)], [[10, 80], [9, 0], [1, 80]]);
+step('랭킹의 계단 수는 실제로 오른 계단이고, 점수는 서버가 채점한 것만 센다');
 
 // 문제를 바꾸면 풀던 도전은 사라지고, 받은 점수는 남는다
 psql('update quiz.questions set live = true');
