@@ -11,10 +11,20 @@ const modules = await Promise.all((files.length ? files : ['game/stairs.js']).ma
 const rows = check(modules.flatMap(rowsOf));
 const quote = (text) => (text.includes('$quiz$') ? fail('쓸 수 없는 글자: $quiz$') : `$quiz$${text}$quiz$`);
 
+// 붙여 넣기 쉽게 짧게 적는다: [계단, 시대, 난이도, [[질문, 작품이면 1, 정답 번호, 보기 넷]]]
+const stairs = new Map();
+for (const r of rows) {
+  if (!stairs.has(r.stair)) stairs.set(r.stair, [r.stair, r.era, r.level, []]);
+  const list = stairs.get(r.stair)[3];
+  if (list.length !== r.slot) fail(`문제 순서 확인: ${r.text}`);
+  list.push([r.text, r.work ? 1 : 0, r.answer, ...r.options]);
+}
+
 console.log(`-- 문제 등록 (${new Set(rows.map((r) => r.stair)).size}계단, ${rows.length}문제). 다시 실행하면 같은 자리의 문제를 고친다.
 ${modules.filter((m) => m.TOPIC).map(({ TOPIC }) => `insert into quiz.topics values (${TOPIC.id}, ${quote(TOPIC.name)}) on conflict (id) do update set name = excluded.name;\n`).join('')}with q as materialized (
-  select * from jsonb_to_recordset(${quote(`[\n${rows.map((r) => JSON.stringify(r)).join(',\n')}\n]`)})
-    as x (stair integer, era text, level text, slot integer, text text, work boolean, options jsonb, answer integer)
+  select (s ->> 0)::integer as stair, s ->> 1 as era, s ->> 2 as level, n.i::integer - 1 as slot, x ->> 0 as text, (x ->> 1)::integer = 1 as work,
+    jsonb_build_array(x -> 3, x -> 4, x -> 5, x -> 6) as options, (x ->> 2)::integer as answer
+  from jsonb_array_elements(${quote(`[\n${[...stairs.values()].map((x) => JSON.stringify(x)).join(',\n')}\n]`)}::jsonb) as s, jsonb_array_elements(s -> 3) with ordinality as n (x, i)
 ), stale as (
   -- 문제가 바뀐 계단은 풀던 도전과 남은 오답 체크를 비운다. 이미 받은 점수는 그대로 남는다.
   select distinct q.stair from q join quiz.questions as o on o.stair = q.stair and o.slot = q.slot where (o.text, o.options, o.answer) is distinct from (q.text, q.options, q.answer)
