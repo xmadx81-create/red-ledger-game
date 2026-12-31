@@ -112,11 +112,15 @@ export const startStair = (n) => rpc('start_stair', { n });
 export const submitStair = (attempt, picks) => rpc('submit_stair', { attempt, picks });
 export const checkAnswer = (attempt, item, pick) => rpc('check_answer', { attempt, item, pick });
 export const myAttempts = () => rpc('my_attempts', {});
-/** 한국사 말고 다른 분야와 단계 목록 [{id, name, stages: [{name, stairs: [[계단, 난이도]]}]}] */
+/** 천 계단 말고 다른 분야와 단계 목록 [{id, name, stages: [{name, stairs: [[계단, 난이도]]}]}] */
 export const topics = () => call('/rest/v1/rpc/topics', { method: 'POST', body: {} });
 /** 운영자 현황판. 운영자가 아니면 서버가 null을 준다. */
 export const isAdmin = async () => call('/rest/v1/rpc/is_admin', { method: 'POST', token: await token(), body: {} });
 export const dashboard = async () => call('/rest/v1/rpc/dashboard', { method: 'POST', token: await token(), body: {} });
+/** 문제 파일의 한 부분을 서버에 올린다. 운영자만 할 수 있다. */
+export const loadQuestions = (part) => rpc('load_questions', { part });
+/** 명예의 전당 [{name, look, at}]. 로그인하지 않아도 볼 수 있다. */
+export const hall = () => call('/rest/v1/rpc/hall', { method: 'POST', body: {} });
 export const lastStair = () => call('/rest/v1/rpc/last_stair', { method: 'POST', body: {} });
 
 export async function logout() {

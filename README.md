@@ -17,8 +17,9 @@ npm run test:server  # 서버 채점 테스트 (시험용 PostgreSQL 필요, tes
 
 | 파일 | 역할 |
 |---|---|
-| `game/history.js` | 30일 한국사 퀴즈 90개 (퀴즈를 바꿀 때 수정, 출처는 `docs/역사퀴즈_검수표.md`) |
-| `game/stairs.js` | 천 계단 문제 (1~50계단. 51계단부터는 비공개 저장소에 둔다), 출처는 `docs/계단퀴즈_검수표.md` |
+| `game/stairs.js` | 천 계단의 규칙: 난이도, 문제 수, 보스 퀴즈, 칭호, 보상, 배지. 기획은 `docs/천계단_기획서_v0.5.md` |
+| `game/first.js`, `game/daily.js` | 1~50계단과 친구 대결 문제. `tools/make_questions.mjs`가 비공개 저장소의 문제로 만들므로 직접 고치지 않는다 |
+| `game/history.js` | 2026-12-29부터 나흘 동안 친구 대결에 낸 문제. 보낸 도전장을 채점하는 데 쓴다 |
 | `game/img/place/` | 꾸미기 배경. 원본은 `assets/generated/places/`, 변환은 `tools/make_places.py` |
 | `game/wear.js`, `game/img/wear/` | 캐릭터 꾸미기: 선택지, 열리는 계단, 글 알아듣기와 부위 그림. 원본은 `assets/generated/parts/`, 변환은 `tools/make_looks.py` |
 | `manifest.webmanifest`, `sw.js`, `game/install.js`, `tools/make_icon.cjs` | 홈 화면에 추가(앱 설치), 인터넷 없이 열기, 앱 아이콘. 배포할 때 `index.html`, `game/`과 함께 복사한다 |

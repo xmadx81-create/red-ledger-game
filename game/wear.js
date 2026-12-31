@@ -70,19 +70,21 @@ const [HAIR, CLOTH, COLOR, HAT, ITEM, PLACE] = [0, 1, 2, 3, 4, 5];
 /** 남녀에 따른 선택지. c가 없으면 m으로 센다. */
 export const optionsOf = (part, c) => PARTS[part].all ?? PARTS[part][c || 'm'];
 
-/** 계단마다 하나씩 열리는 옷과 배경: [계단, 부위, 번호] */
+/** 하나씩 열리는 옷과 배경: [계단, 부위, 번호]. 처음 열 계단은 계단마다, 그 뒤는 열 계단마다 */
 export const UNLOCKS = [
-  [1, ITEM, 1], [2, COLOR, 1], [3, HAIR, 1], [4, HAT, 1], [5, CLOTH, 1], [6, ITEM, 2], [7, COLOR, 2],
-  [8, HAT, 2], [9, HAIR, 2], [10, ITEM, 3], [11, COLOR, 3], [12, CLOTH, 2], [13, PLACE, 1], [14, ITEM, 4], [15, PLACE, 2], [16, COLOR, 4],
-  [17, PLACE, 3], [18, HAT, 3], [19, PLACE, 4], [20, HAIR, 3], [21, PLACE, 5], [22, ITEM, 5], [23, PLACE, 6], [24, HAT, 4],
-  [25, PLACE, 7], [26, CLOTH, 3], [27, PLACE, 8], [28, CLOTH, 4], [29, PLACE, 9], [30, HAT, 5],
+  [1, ITEM, 1], [2, COLOR, 1], [3, HAIR, 1], [4, HAT, 1], [5, CLOTH, 1], [6, ITEM, 2], [7, COLOR, 2], [8, HAT, 2],
+  [9, HAIR, 2], [10, ITEM, 3], [20, COLOR, 3], [30, CLOTH, 2], [40, PLACE, 1], [50, ITEM, 4], [60, PLACE, 2], [70, COLOR, 4],
+  [80, PLACE, 3], [90, HAT, 3], [100, PLACE, 4], [110, HAIR, 3], [120, PLACE, 5], [130, ITEM, 5], [140, PLACE, 6], [150, HAT, 4],
+  [160, PLACE, 7], [170, CLOTH, 3], [180, PLACE, 8], [190, CLOTH, 4], [200, PLACE, 9], [210, HAT, 5],
 ];
 /** 이 옷이 열리는 계단. 처음부터 있는 것은 0 */
 export const stairOf = (part, i) => UNLOCKS.find(([, p, k]) => p === part && k === i)?.[0] ?? 0;
-export const isOpen = (top, part, i) => stairOf(part, i) <= top;
-/** 이 계단에서 열리는 옷과, 다음에 열릴 옷 */
-export const openedAt = (stair) => UNLOCKS.find(([s]) => s === stair);
-export const nextUnlock = (top) => UNLOCKS.find(([s]) => s > top);
+// 한 계단이 열 문제이던 때는 계단마다 하나씩 열렸다. 그때 열린 것(old개)은 그대로 둔다.
+const opened = ({ top, old = 0 }) => ([s], k) => s <= top || k < old;
+export const isOpen = (climb, part, i) => !stairOf(part, i) || UNLOCKS.some((x, k) => x[1] === part && x[2] === i && opened(climb)(x, k));
+/** 이 계단에서 새로 열리는 옷과, 다음에 열릴 옷 */
+export const openedAt = (stair, old = 0) => UNLOCKS.find(([s], k) => s === stair && k >= old);
+export const nextUnlock = (climb) => UNLOCKS.find((x, k) => !opened(climb)(x, k));
 export const nameOf = (part, i, c) => optionsOf(part, c)[i].name;
 
 export const placeOf = (o) => PARTS[PLACE].all[cleanWear(o)[PLACE]];

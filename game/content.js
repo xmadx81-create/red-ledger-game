@@ -1,6 +1,8 @@
 // 퍼즐과 속마음 질문 30일치, 그리고 처음 7일에 쓴 상식 퀴즈. answer는 options의 순번(0부터)이다.
-// 지금 나오는 퀴즈는 history.js에 있다.
+// 지금 나오는 퀴즈는 daily.js에 있고, history.js에는 며칠 동안 냈던 한국사 문제가 있다.
 import { HISTORY } from './history.js';
+import { DAILY } from './daily.js';
+import { readQuiz } from './stairs.js';
 import { place } from './mix.js';
 
 const q = (text, options, answer, why) => ({ text, options, answer, why });
@@ -435,12 +437,15 @@ export const SETS = [
   },
 ];
 
-const quizzes = HISTORY.flatMap(([, text]) => text.trim().split('\n').map((line) => line.split(' | ')))
-  .map(([text, right, a, b, c, why], i) => ({ text, ...place(right, [a, b, c], i, 11), why }));
+const old = HISTORY.map(([era, text], d) => ({ era, quiz: text.trim().split('\n').map((line, i) => {
+  const [ask, right, a, b, c, why] = line.split(' | ');
+  return { text: ask, ...place(right, [a, b, c], d * 3 + i, 11), why };
+}) }));
+const daily = DAILY.trim().split('\n').map((line, i) => readQuiz(line, i));
 
 // 보기가 3개인 퍼즐과 4개인 퍼즐은 따로 센다.
 const counts = {};
-export const DAYS = HISTORY.map(([era], i) => {
+export const DAYS = Array.from({ length: SETS.length }, (_, i) => {
   const { puzzle, mind: minds } = SETS[(i + 7) % SETS.length];
   let mixed = puzzle;
   if (puzzle.kind === 'choice') {
@@ -449,11 +454,15 @@ export const DAYS = HISTORY.map(([era], i) => {
     const right = puzzle.options[puzzle.answer];
     mixed = { ...puzzle, ...place(right, puzzle.options.filter((x) => x !== right), counts[size], 500 + size * 100) };
   }
-  return { era, quiz: quizzes.slice(i * 3, i * 3 + 3), puzzle: mixed, mind: minds };
+  const quiz = daily.slice(i * 3, i * 3 + 3);
+  return { era: quiz.map((q) => q.cat).join(', '), quiz, puzzle: mixed, mind: minds };
 });
 
-// 그전 날짜는 7일치로 운영하던 문제를 그대로 두어, 이미 푼 기록과 보낸 도전장의 점수가 바뀌지 않게 한다.
-const HISTORY_FROM = 20816; // 2026-12-29
-export const setFor = (day) => (day < HISTORY_FROM
-  ? SETS[((day % 7) + 7) % 7]
-  : DAYS[(day - HISTORY_FROM) % DAYS.length]);
+// 지난 날짜의 문제는 그대로 두어, 이미 푼 기록과 보낸 도전장의 점수가 바뀌지 않게 한다.
+const HISTORY_FROM = 20816; // 2026-12-29부터 하루에 한 시대씩 한국사
+const DAILY_FROM = 20820; // 2027-01-02부터 여덟 분야
+export function setFor(day) {
+  if (day < HISTORY_FROM) return SETS[((day % 7) + 7) % 7];
+  const today = DAYS[(day - HISTORY_FROM) % DAYS.length];
+  return day < DAILY_FROM ? { ...today, ...old[day - HISTORY_FROM] } : today;
+}
